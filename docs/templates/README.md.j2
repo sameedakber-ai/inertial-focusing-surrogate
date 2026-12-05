@@ -333,4 +333,18 @@ machine used (minutes, shared CPU):
 Code: MIT (see LICENSE). Third-party notices: NOTICE. The DNS data are not
 redistributed.
 
-<!-- Acknowledgements and tooling note: to be written by the author -->
+## Acknowledgements
+
+This project would not exist without the open work of Ward-Bond,
+Mashadian, Chan and Young, who released their code (MF-lift) and data
+alongside their paper, and of Su et al., whose DNS database of inertial lift
+underlies every lift value used here. Any errors in the reimplementation or
+in the extensions are my own.
+
+**Tooling.** Written in Python. Models are trained with PyTorch; the duct-flow
+solver, interpolation and statistics use NumPy and SciPy; the Gaussian-process
+optimiser uses scikit-learn; data handling uses pandas and PyYAML; figures use
+Matplotlib; the generated documents use Jinja2; the command-line interface
+uses Typer. Dependencies and the environment are managed with uv, code is
+checked with Ruff and tested with pytest, and GitHub Actions runs the tests on
+every push.
