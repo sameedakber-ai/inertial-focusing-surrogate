@@ -237,19 +237,19 @@ def match_clusters(
     for c, g in zip(centres, groups, strict=True):
         out.append(_cluster_stats(c, g, M, level, from_mean=True))
     # simple single-linkage clustering of the unmatched points
-    rem = list(unmatched)
+    rem = list(range(len(unmatched)))
     while rem:
-        seed = rem.pop()
-        grp = [seed]
+        grp = [rem.pop()]
         changed = True
         while changed:
             changed = False
-            for p in list(rem):
-                if min(np.linalg.norm(p - q) for q in grp) < radius:
-                    grp.append(p)
-                    rem.remove(p)
+            for i in list(rem):
+                if min(np.linalg.norm(unmatched[i] - unmatched[j]) for j in grp) < radius:
+                    grp.append(i)
+                    rem.remove(i)
                     changed = True
-        out.append(_cluster_stats(np.mean(grp, 0), grp, M, level, from_mean=False))
+        pts = [unmatched[i] for i in grp]
+        out.append(_cluster_stats(np.mean(pts, 0), pts, M, level, from_mean=False))
     return out
 
 

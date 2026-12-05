@@ -229,3 +229,16 @@ Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
   committed; `make e1` regenerates it. The E1 member checkpoints
   (`results/models/e1_RTS/`, 1.8 MB) are committed so that E3, E4 and the
   report can be rerun without retraining.
+
+## E3 outcome
+
+- **Gate passed** for the square, the 2:1 rectangle, the equilateral triangle
+  and the circle (numbers in `docs/RESULTS_SUMMARY.md`).
+- **DNS reference noise.** The model-free reference (root finding on a linear
+  interpolant of the Su DNS lift) returns clusters of nearby duplicate zeros
+  at some conditions (square, kappa 0.3 and Re 50). The sweep panels plot the
+  median of the DNS zeros at each condition; the raw zeros are in
+  `results/e3/summary.json`. This is a plotting choice, not part of the gate.
+- **Bug found during the run.** Clustering of member points that match no
+  mean-field point failed on numpy arrays (`list.remove`); fixed, with a test,
+  before the E3 results were produced. No E3 number came from the faulty code.

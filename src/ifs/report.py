@@ -182,10 +182,14 @@ def make_figures(cfg: Cfg) -> list[Path]:
     if e2:
         paths += plotting.fig_e2(e2, FIG)
     if e3:
-        lit = {}
+        from ifs.experiments.e3_focusing import literature_marks
+
+        lit: dict[str, Any] = {}
         for n, L in cfg.e3.literature.to_dict().items():
             if n == "circle":
                 lit["circle_range"] = tuple(L["groups"][0]["range"])
+            else:
+                lit[n] = literature_marks(n, L, cfg.physics.H)
         paths += plotting.fig_e3(e3, lit, FIG)
     if e4:
         paths += plotting.fig_e4(e4, FIG)

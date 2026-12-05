@@ -336,7 +336,7 @@ def fig_e2(e2: dict[str, Any], out: Path) -> list[Path]:
 # ---------------------------------------------------------------- E3
 
 
-def _focus_ax(ax, case: dict[str, Any], lit_pts: np.ndarray | None, title: str) -> None:
+def _focus_ax(ax, case: dict[str, Any], lit: dict[str, list] | None, title: str) -> None:
     v = np.asarray(case["poly"]) * 1e6
     ax.add_patch(Polygon(v, closed=True, fc="none", ec=INK, lw=1.0))
     if "field" in case:
@@ -357,7 +357,7 @@ def _focus_ax(ax, case: dict[str, Any], lit_pts: np.ndarray | None, title: str) 
     for c in case.get("clusters", []):
         pts = np.asarray(c["member_points"]).reshape(-1, 2) * 1e6
         if len(pts):
-            ax.scatter(pts[:, 0], pts[:, 1], s=6, color=BLUE, alpha=0.5, zorder=3)
+            ax.scatter(pts[:, 0], pts[:, 1], s=6, color=BLUE, alpha=0.5, zorder=3, label="members")
         if "cov" in c:
             _ellipse(
                 ax,
@@ -386,17 +386,31 @@ def _focus_ax(ax, case: dict[str, Any], lit_pts: np.ndarray | None, title: str) 
             zorder=5,
             label="DNS zeros (Su data)",
         )
-    if lit_pts is not None and len(lit_pts):
+    lit = lit or {}
+    for k, (a, b) in enumerate(lit.get("segments", [])):
+        a, b = np.asarray(a) * 1e6, np.asarray(b) * 1e6
+        ax.plot(
+            [a[0], b[0]],
+            [a[1], b[1]],
+            color=YELLOW,
+            lw=5,
+            alpha=0.8,
+            solid_capstyle="butt",
+            zorder=2,
+            label="literature range" if k == 0 else None,
+        )
+    lp = np.asarray(lit.get("points", [])).reshape(-1, 2) * 1e6
+    if len(lp):
         ax.scatter(
-            lit_pts[:, 0],
-            lit_pts[:, 1],
+            lp[:, 0],
+            lp[:, 1],
             marker="*",
-            s=60,
+            s=70,
             color=YELLOW,
             ec=INK,
             lw=0.4,
             zorder=6,
-            label="literature",
+            label="literature position",
         )
     ax.set_aspect("equal")
     ax.set_title(title, fontsize=8.5)
@@ -404,16 +418,57 @@ def _focus_ax(ax, case: dict[str, Any], lit_pts: np.ndarray | None, title: str) 
     ax.grid(False)
 
 
-def fig_e3(e3: dict[str, Any], lit_points: dict[str, np.ndarray], out: Path) -> list[Path]:
+TITLES = {
+    "square": "square",
+    "rect_AR2": "rectangle, aspect ratio 2",
+    "triangle": "equilateral triangle (unseen)",
+    "semicircle": "semicircle (Su shape)",
+    "triangle_su": "isosceles triangle (Su shape)",
+}
+
+
+def _sweep_ax(ax, rows: list[dict[str, Any]], key: str, xlabel: str) -> None:
+    x = [r[key] for r in rows]
+    med = [np.median(r["normalised"]) if r["normalised"] else np.nan for r in rows]
+    lo = [
+        np.median([np.quantile(m, 0.05) for m in r["normalised_members"] if len(m)])
+        if r["normalised_members"]
+        else np.nan
+        for r in rows
+    ]
+    hi = [
+        np.median([np.quantile(m, 0.95) for m in r["normalised_members"] if len(m)])
+        if r["normalised_members"]
+        else np.nan
+        for r in rows
+    ]
+    dns = [np.median(r["dns_normalised"]) if r["dns_normalised"] else np.nan for r in rows]
+    ax.fill_between(x, lo, hi, color=BLUE, alpha=0.2, lw=0, label="members, 90 %")
+    ax.plot(x, med, color=RED, marker="x", label="ensemble mean")
+    ax.plot(x, dns, color=AQUA, marker="D", ms=4, mfc="none", ls="--", label="DNS zeros (median)")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("distance from centre / half-side")
+    ax.legend(fontsize=6)
+
+
+def fig_e3(e3: dict[str, Any], lit_points: dict[str, Any], out: Path) -> list[Path]:
     names = [
         n
         for n in ("square", "rect_AR2", "triangle", "circle", "semicircle", "triangle_su")
         if n in e3["cases"]
     ]
-    fig, axs = plt.subplots(
-        1, len(names), figsize=(2.9 * len(names), 3.3), gridspec_kw={"wspace": 0.3}
-    )
-    for ax, n in zip(np.atleast_1d(axs), names, strict=True):
+    fig, axs = plt.subplots(2, 4, figsize=(13.0, 6.4), gridspec_kw={"wspace": 0.35, "hspace": 0.4})
+    axs = axs.ravel()
+    sw = e3.get("sweeps", {})
+    if "kappa" in sw:
+        _sweep_ax(axs[6], sw["kappa"], "kappa", "kappa = a / L (square, Re 100)")
+        axs[6].set_title("square: particle size", fontsize=8.5)
+    if "Re" in sw:
+        _sweep_ax(axs[7], sw["Re"], "Re", "Re (square, kappa 0.2)")
+        axs[7].set_title("square: Reynolds number", fontsize=8.5)
+    for ax in axs[len(names) : 6]:
+        ax.axis("off")
+    for ax, n in zip(axs[: len(names)], names, strict=True):
         c = e3["cases"][n]
         if n == "circle":
             prof = c["radial_profile"]
@@ -423,15 +478,27 @@ def fig_e3(e3: dict[str, Any], lit_points: dict[str, np.ndarray], out: Path) -> 
             ax.plot(r, np.asarray(prof["Fr_mean"]) * 1e9, color=RED, lw=1.5, label="ensemble mean")
             ax.axhline(0, color=MUTED, lw=0.6)
             lo, hi = lit_points.get("circle_range", (0.6, 0.6))
-            ax.axvspan(lo, hi, color=YELLOW, alpha=0.3, label="literature")
+            ax.axvspan(lo, hi, color=YELLOW, alpha=0.3, label="literature range")
             ax.set_xlabel("r / R")
             ax.set_ylabel("radial lift (nN)")
             ax.set_title("circle: radial lift", fontsize=8.5)
             ax.legend(fontsize=6.5)
             continue
-        _focus_ax(ax, c, lit_points.get(n), n.replace("_", " "))
-        if n == names[0]:
-            ax.legend(fontsize=6, loc="lower left")
+        _focus_ax(ax, c, lit_points.get(n), TITLES.get(n, n))
+    handles: dict[str, Any] = {}
+    for ax in axs[: len(names)]:
+        for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+            handles.setdefault(lab, h)
+    handles.pop("members, 90 %", None)
+    fig.legend(
+        handles.values(),
+        handles.keys(),
+        loc="upper center",
+        ncol=len(handles),
+        fontsize=7,
+        bbox_to_anchor=(0.5, 0.99),
+        frameon=False,
+    )
     return save(fig, out, "fig5_e3_focusing", note=NOTE_SURR)
 
 

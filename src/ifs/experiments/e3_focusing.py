@@ -276,6 +276,36 @@ def face_axis_deviation_deg(pts: np.ndarray) -> np.ndarray:
     return d.min(1)
 
 
+def literature_marks(name: str, lit: dict[str, Any], L: float) -> dict[str, list]:
+    """Literature ranges as line segments (pairs of points, m) and points (m) in the
+    coordinates of ``section(name, L)``, for plotting."""
+    segs: list[list[list[float]]] = []
+    pts: list[list[float]] = []
+    groups = sorted(lit.get("groups", []), key=lambda g: g["range"][0])
+    if name == "square":
+        lo, hi = groups[0]["range"]
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            segs.append(
+                [[d[0] * lo * L / 2, d[1] * lo * L / 2], [d[0] * hi * L / 2, d[1] * hi * L / 2]]
+            )
+    elif name == "rect_AR2":  # first group: long walls (y axis); second: short walls
+        for k, g in enumerate(groups):
+            lo, hi = g["range"]
+            half = L / 2 if k == 0 else L
+            for sgn in (1, -1):
+                a, b = sgn * lo * half, sgn * hi * half
+                segs.append([[0.0, a], [0.0, b]] if k == 0 else [[a, 0.0], [b, 0.0]])
+    elif name == "triangle":
+        lo, hi = groups[0]["range"]
+        r = L / 3
+        for ang in np.radians([-90.0, 30.0, 150.0]):
+            e = np.array([np.cos(ang), np.sin(ang)])
+            segs.append([(lo * r * e).tolist(), (hi * r * e).tolist()])
+    elif name == "semicircle":
+        pts = [[0.0, hf * L - L / 2] for hf in lit.get("height_fraction", [])]
+    return {"segments": segs, "points": pts}
+
+
 def location_check(
     vals: list[float], members: list[list[float]] | None, ranges: list[tuple[float, float]]
 ) -> list[bool]:

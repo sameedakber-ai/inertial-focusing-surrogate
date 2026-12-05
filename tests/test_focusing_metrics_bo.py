@@ -109,3 +109,30 @@ def test_e3_gate_helpers():
     assert location_check([0.5], None, r) == []
     pts = np.array([[0.0, -1.0], [np.cos(np.radians(40)), np.sin(np.radians(40))]])
     np.testing.assert_allclose(face_axis_deviation_deg(pts), [0.0, 10.0], atol=1e-9)
+
+
+def test_match_clusters_unmatched_points():
+    from ifs.focusing import Equilibrium, match_clusters
+
+    def eq(x, y):
+        return Equilibrium(x=np.array([x, y]), eig=np.array([-1.0, -1.0]), stable=True)
+
+    mean_eq = [eq(0.0, 0.0)]
+    members = [[eq(0.01, 0.0), eq(1.0, 1.0)], [eq(-0.01, 0.0), eq(1.02, 1.0)], [eq(3.0, 3.0)]]
+    cl = match_clusters(mean_eq, members, 0.1, 0.9)
+    assert [c["from_mean_field"] for c in cl] == [True, False, False]
+    assert cl[0]["p_exist"] == 2 / 3
+    sizes = sorted(len(c["member_points"]) for c in cl[1:])
+    assert sizes == [1, 2]
+
+
+def test_literature_marks_geometry():
+    from ifs.experiments.e3_focusing import literature_marks
+
+    sq = literature_marks("square", {"groups": [{"range": [0.5, 0.6], "count": 4}]}, 2.0)
+    assert len(sq["segments"]) == 4
+    np.testing.assert_allclose(sq["segments"][0], [[0.5, 0.0], [0.6, 0.0]])
+    tri = literature_marks("triangle", {"groups": [{"range": [0.3, 0.7], "count": 3}]}, 3.0)
+    np.testing.assert_allclose(tri["segments"][0], [[0.0, -0.3], [0.0, -0.7]], atol=1e-12)
+    semi = literature_marks("semicircle", {"height_fraction": [0.2]}, 1.0)
+    np.testing.assert_allclose(semi["points"], [[0.0, -0.3]])
