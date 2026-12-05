@@ -205,8 +205,14 @@ Numbers here are copied from `results/e0/summary.json`.
 ## Frozen targets
 
 The E1 to E4 targets, the E3 literature ranges and the E2 selection rule were
-frozen in commit `bd43085` (configs/default.yaml), before E1 to E4 were run.
+frozen in commit `7bd3900` (configs/default.yaml), before E1 to E4 were run.
 Any later change to these sections is listed here.
+
+The repository history was later rewritten to remove a local configuration
+file that was not part of the project. This changed every commit hash: the
+freezing commit was `bd43085` before the rewrite and is `7bd3900` after it.
+configs/default.yaml at that commit is byte-identical before and after (git
+blob `5422aea`), and no other file changed.
 
 ## E1 outcome
 
