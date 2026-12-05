@@ -84,3 +84,28 @@ def test_bo_finds_optimum_of_analytic_function():
     r = bo.maximise(f, 2, n_init=6, n_iter=14, seed=0)
     best = r.X[r.best_index]
     assert np.linalg.norm(best - [0.3, 0.7]) < 0.05
+
+
+def test_e3_gate_helpers():
+    from ifs.experiments.e3_focusing import (
+        expected_ranges,
+        face_axis_deviation_deg,
+        location_check,
+    )
+
+    lit = {
+        "groups": [
+            {"range": [0.77, 0.87], "count": 2},
+            {"range": [0.50, 0.60], "count": 2},
+        ]
+    }
+    r = expected_ranges(lit)
+    assert r == [(0.5, 0.6), (0.5, 0.6), (0.77, 0.87), (0.77, 0.87)]
+    assert location_check([0.8, 0.55, 0.52, 0.85], None, r) == [True] * 4
+    assert location_check([0.8, 0.55, 0.40, 0.85], None, r) == [False, True, True, True]
+    # a point outside its range is rescued when its member interval overlaps it
+    mem = [[0.38, 0.40, 0.45, 0.52], [0.55] * 3, [0.8] * 3, [0.85] * 3]
+    assert all(location_check([0.40, 0.55, 0.8, 0.85], mem, r))
+    assert location_check([0.5], None, r) == []
+    pts = np.array([[0.0, -1.0], [np.cos(np.radians(40)), np.sin(np.radians(40))]])
+    np.testing.assert_allclose(face_axis_deviation_deg(pts), [0.0, 10.0], atol=1e-9)

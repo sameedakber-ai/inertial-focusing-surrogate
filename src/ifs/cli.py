@@ -47,12 +47,16 @@ def data(config: Path | None = CONFIG) -> None:
 
 
 @app.command()
-def e0(config: Path | None = CONFIG, workers: int | None = WORKERS) -> None:
+def e0(
+    config: Path | None = CONFIG,
+    workers: int | None = WORKERS,
+    reuse_runs: bool = typer.Option(False, help="Recompute the summary from runs.json."),
+) -> None:
     """Solver verification and reproduction."""
     from ifs.experiments import e0_reproduce
 
     cfg = _setup(config)
-    _timed("e0", lambda: e0_reproduce.run(cfg, workers or cfg.threads))
+    _timed("e0", lambda: e0_reproduce.run(cfg, workers or cfg.threads, reuse_runs))
 
 
 @app.command()

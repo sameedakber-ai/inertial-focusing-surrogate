@@ -209,6 +209,8 @@ def analyse_case(cfg: Cfg, ens: Ensemble, name: str, Re: float, kappa: float) ->
         for c in r.clusters
         if c["from_mean_field"]
     ]
+    if name == "semicircle":  # height above the flat wall / channel height
+        out["height_fraction"] = ((stable[:, 1] + L / 2) / L).tolist()
     out["field"] = {"grid": r.grid, "force_mean": r.force_mean}
     out["poly"] = poly.vertices
     if name in SU_GEOM:
@@ -255,35 +257,88 @@ def run(cfg: Cfg) -> dict[str, Any]:
     return summ
 
 
+def expected_ranges(lit: dict[str, Any]) -> list[tuple[float, float]]:
+    """One literature range per expected stable point, ordered by lower bound."""
+    out: list[tuple[float, float]] = []
+    for g in sorted(lit["groups"], key=lambda g: g["range"][0]):
+        out += [(float(g["range"][0]), float(g["range"][1]))] * int(g["count"])
+    return out
+
+
+def face_axis_deviation_deg(pts: np.ndarray) -> np.ndarray:
+    """Angle (deg) between each point of an equilateral triangle (centroid at the
+    origin, base down) and the nearest centroid-to-wall-midpoint direction."""
+    if len(pts) == 0:
+        return np.zeros((0,))
+    ang = np.degrees(np.arctan2(pts[:, 1], pts[:, 0]))
+    faces = np.array([-90.0, 30.0, 150.0])
+    d = np.abs((ang[:, None] - faces[None, :] + 180.0) % 360.0 - 180.0)
+    return d.min(1)
+
+
+def location_check(
+    vals: list[float], members: list[list[float]] | None, ranges: list[tuple[float, float]]
+) -> list[bool]:
+    """Per point: inside its literature range, or its member 5..95 % interval overlaps it.
+
+    Points and member clusters are each sorted by position and paired with the
+    ranges in order (the groups are well separated). Returns [] if the counts differ.
+    """
+    if len(vals) != len(ranges):
+        return []
+    order = np.argsort(vals)
+    mem_sorted = None
+    if members is not None and len(members) == len(vals):
+        mem_sorted = sorted(members, key=lambda m: np.median(m) if len(m) else np.inf)
+    ok = []
+    for i, k in enumerate(order):
+        lo, hi = ranges[i]
+        v = vals[k]
+        hit = lo <= v <= hi
+        if not hit and mem_sorted is not None and len(mem_sorted[i]) >= 3:
+            m = mem_sorted[i]
+            hit = bool(np.quantile(m, 0.05) <= hi and np.quantile(m, 0.95) >= lo)
+        ok.append(bool(hit))
+    return ok
+
+
 def gate(cfg: Cfg, cases: dict[str, Any]) -> dict[str, Any]:
     """Pre-registered: correct number of stable positions for the gate cases, and
-    location within the literature range or literature value inside the 90 %
-    region of the members."""
-    lit = cfg.e3.literature
+    each location within its literature range or with a member 90 % interval that
+    overlaps it (the circle: the 90 % interval of the ring radius)."""
+    lit = cfg.e3.literature.to_dict()
     res = {}
     for name in cfg.e3.gate_cases:
         c = cases[name]
         L = lit[name]
+        ranges = expected_ranges(L)
         n_ok = c["n_stable"] == L["n_stable"]
-        lo, hi = L["range"]
-        vals = c["normalised"]
-        in_range = bool(vals) and all(lo <= v <= hi for v in vals)
-        in_cr = False
+        vals = list(c["normalised"])
         if name == "circle":
             cr = c.get("credible90")
-            in_cr = bool(cr) and (cr[0] <= hi and cr[1] >= lo)
+            members = None
+            per = location_check(vals, None, ranges)
+            if per and not per[0] and cr:
+                per = [bool(cr[0] <= ranges[0][1] and cr[1] >= ranges[0][0])]
         else:
-            mem = [m for m in c["normalised_members"] if len(m) >= 3]
-            if mem and len(mem) == len(vals):
-                in_cr = all(np.quantile(m, 0.05) <= hi and np.quantile(m, 0.95) >= lo for m in mem)
+            members = c["normalised_members"]
+            per = location_check(vals, members, ranges)
+        loc_ok = bool(per) and all(per)
+        extra: dict[str, Any] = {}
+        if "face_axis_tol_deg" in L:
+            dev = face_axis_deviation_deg(np.asarray(c["stable_mean_field"]).reshape(-1, 2))
+            extra["face_axis_deviation_deg"] = dev.tolist()
+            loc_ok = loc_ok and bool(np.all(dev <= L["face_axis_tol_deg"]))
         res[name] = {
             "n_stable": c["n_stable"],
             "expected": L["n_stable"],
             "normalised": vals,
-            "literature_range": [lo, hi],
+            "literature_ranges": [list(r) for r in ranges],
+            "location_per_point": per,
             "count_ok": bool(n_ok),
-            "location_ok": bool(in_range or in_cr),
-            "passed": bool(n_ok and (in_range or in_cr)),
+            "location_ok": loc_ok,
+            "passed": bool(n_ok and loc_ok),
+            **extra,
         }
     res["passed"] = all(v["passed"] for v in res.values() if isinstance(v, dict))
     return res

@@ -45,13 +45,25 @@ def _eval_points(poly: geo.Polygon, n: int, band: float, seed: int) -> np.ndarra
     return p[poly.wall_distance(p) > band * lc][:n]
 
 
+FAMILIES = (("w",), ("wx", "wy"), ("wxx", "wyy", "wxy"))
+
+
+def _family_scale(r: dict[str, np.ndarray], k: str) -> float:
+    """Largest |exact value| over the derivative family of field ``k``."""
+    fam = next(f for f in FAMILIES if k in f)
+    return float(max(np.abs(r[j]).max() for j in fam))
+
+
 def solver_convergence(cfg: Cfg) -> dict[str, Any]:
     """Max relative error of w and its derivatives against analytic solutions.
 
     Error of a field = max over evaluation points of |numeric - exact| divided
-    by max |exact| over the same points. Points lie at least ``verify_band``
-    times the shortest side from the walls (the lift model is never evaluated
-    closer than half a particle diameter, at least 0.05 H in the data).
+    by the largest exact value of its family over the same points: w by max |w|;
+    w_x, w_y by max(|w_x|, |w_y|); w_xx, w_yy, w_xy by max(|w_xx|, |w_yy|, |w_xy|).
+    (Per-field scaling fails for the circle, where w_xy is identically zero.)
+    Points lie at least ``verify_band`` times the shortest side from the walls
+    (the lift model is never evaluated closer than half a particle diameter, at
+    least 0.05 H in the data).
     """
     fc = cfg.flow
     cases = {
@@ -70,7 +82,7 @@ def solver_convergence(cfg: Cfg) -> dict[str, Any]:
         for n in fc.verify_cells:
             f = ds.solve(poly, int(n))
             e = f.eval(p, scaled=True)
-            err = {k: float(np.abs(e[k] - r[k]).max() / np.abs(r[k]).max()) for k in ds.FIELDS}
+            err = {k: float(np.abs(e[k] - r[k]).max() / _family_scale(r, k)) for k in ds.FIELDS}
             rows.append({"n_cells": int(n), "h": f.h, **err})
         hs = np.array([row["h"] for row in rows])
         orders = {}
@@ -130,7 +142,7 @@ def dataset_feature_error(cfg: Cfg) -> dict[str, Any]:
 
 def _released_net(ckpt_dir: Path):
     """The authors' released checkpoint as a numpy function of raw features."""
-    sd = torch.load(ckpt_dir / "checkpoints" / "best.ckpt", map_location="cpu", weights_only=False)
+    sd = torch.load(ckpt_dir / "checkpoints" / "best.ckpt", map_location="cpu", weights_only=True)
     sd = sd["state_dict"]
     layers = [
         (sd[f"stack.{i}.weight"].numpy(), sd[f"stack.{i}.bias"].numpy()) for i in (0, 2, 4, 6)
@@ -149,6 +161,28 @@ def _released_net(ckpt_dir: Path):
     return net
 
 
+def checkpoint_info(ckpt_dir: Path) -> dict[str, Any]:
+    """Training metadata stored in a released Lightning checkpoint.
+
+    rows_per_epoch is bounded from the optimiser step count: an epoch of N rows
+    at batch size B takes ceil(N / B) steps.
+    """
+    c = torch.load(ckpt_dir / "checkpoints" / "best.ckpt", map_location="cpu", weights_only=True)
+    conf = yaml.safe_load((ckpt_dir / "config.yaml").read_text())
+    bs = int(conf["data"]["batch_size"])
+    steps = int(c["global_step"]) / (int(c["epoch"]) + 1)
+    es = next(v for k, v in c["callbacks"].items() if k.startswith("EarlyStopping"))
+    return {
+        "epoch": int(c["epoch"]),
+        "steps_per_epoch": steps,
+        "batch_size": bs,
+        "rows_per_epoch_range": [int((steps - 1) * bs) + 1, int(steps * bs)],
+        "best_val_loss": float(es["best_score"]),
+        "train_file": Path(conf["paths"]["train_data"].replace("\\", "/")).name,
+        "val_file": Path(conf["paths"]["val_data"].replace("\\", "/")).name,
+    }
+
+
 def _agg(runs: list[dict[str, Any]], geom: str) -> dict[str, Any]:
     keys = ("mse", "angle50", "angle90", "mag50", "mag90", "r2x", "r2y")
     vals = {k: [r["metrics"][geom][k] for r in runs] for k in keys}
@@ -161,7 +195,10 @@ def _agg(runs: list[dict[str, Any]], geom: str) -> dict[str, Any]:
     }
 
 
-def run(cfg: Cfg, workers: int) -> dict[str, Any]:
+def run(cfg: Cfg, workers: int, reuse_runs: bool = False) -> dict[str, Any]:
+    """Run E0. With ``reuse_runs`` the trained-model results are read from
+    results/e0/runs.json (written by an earlier run with the same specs) and only
+    the solver verification and the summary are recomputed."""
     out_dir = common.out_dir("e0")
     e = cfg.e0
     summary: dict[str, Any] = {}
@@ -194,6 +231,22 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
                 "training": {"optimizer": "nesterov"},
             }
         )
+    for sp in e.posthoc_split_seeds:  # post hoc: sensitivity to the random r0 split
+        specs.append(
+            {
+                "protocol": "r0",
+                "kind": "mlp",
+                "loss": "mse",
+                "features": "base",
+                "aug": "none",
+                "train_geoms": ["R"],
+                "test_geoms": ["R"],
+                "split_seed": sp,
+                "name": f"r0_paper_split{sp}",
+                "seed": e.seeds[0],
+                "val_is_test": True,
+            }
+        )
     log.info("E0 generalisation table")
     for subset in e.table_subsets:
         for s in e.table_seeds:
@@ -212,9 +265,19 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
                     "training": dict(e.table_training.to_dict()),
                 }
             )
-    res = common.run_parallel(run_job, specs, workers)
+    runs_path = out_dir / "runs.json"
+    if reuse_runs and runs_path.exists():
+        res = common.read_json(runs_path)
+        have = {r["name"] for r in res}
+        todo = [sp for sp in specs if sp["name"] not in have]
+        log.info("E0: reusing %d runs from %s, training %d", len(res), runs_path, len(todo))
+        if todo:
+            res += common.run_parallel(run_job, todo, workers)
+            common.write_json(runs_path, res)
+    else:
+        res = common.run_parallel(run_job, specs, workers)
+        common.write_json(runs_path, res)
     by = {r["name"]: r for r in res}
-    common.write_json(out_dir / "runs.json", res)
 
     r0p = [by[f"r0_paper_s{s}"] for s in e.seeds]
     r0s = [by[f"r0_strict_s{s}"] for s in e.seeds]
@@ -227,6 +290,14 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
         "ours_strict": _agg(r0s, "R"),
         "ours_nesterov": _agg(r0g, "R"),
     }
+    if e.posthoc_split_seeds:
+        runs = [by[f"r0_paper_s{e.seeds[0]}"]] + [
+            by[f"r0_paper_split{sp}"] for sp in e.posthoc_split_seeds
+        ]
+        summary["r0"]["posthoc_split_variability"] = {
+            "split_seeds": [e.split_seed, *e.posthoc_split_seeds],
+            **_agg(runs, "R"),
+        }
     ours = summary["r0"]["ours_paper_protocol"]
     g = cfg.gates
     summary["r0"]["gate"] = {
@@ -246,6 +317,7 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
     summary["table"] = table
     summary["table_paper"] = {k: v for k, v in e.paper_table.to_dict().items()}
     summary["table_trends"] = _trends(table)
+    summary["table_trends_on_paper_table"] = _trends(_paper_table(e.paper_table.to_dict()))
 
     # released checkpoints on our test sets
     mfl = REPO / cfg.data.mfl_dir / "checkpoints"
@@ -263,6 +335,7 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
         )
         X, Y = sets["test"]["R"]
         rel["r0_on_our_r0_test"] = metrics.summary(_released_net(mfl / "r0")(X), Y)
+        rel["r0_checkpoint_info"] = checkpoint_info(mfl / "r0")
         tsets = make_sets(
             {
                 "protocol": "row",
@@ -289,6 +362,14 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
     )
     common.write_json(out_dir / "summary.json", summary)
     return summary
+
+
+def _paper_table(t: dict[str, Any]) -> dict[str, Any]:
+    """Table S5 values ([angle50, angle90, mag50, mag90]) in the layout of ours."""
+    keys = ("angle50", "angle90", "mag50", "mag90")
+    return {
+        tr: {g: dict(zip(keys, v, strict=True)) for g, v in row.items()} for tr, row in t.items()
+    }
 
 
 def _trends(table: dict[str, Any]) -> dict[str, Any]:

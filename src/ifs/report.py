@@ -170,7 +170,7 @@ def make_figures(cfg: Cfg) -> list[Path]:
         lit = {}
         for n, L in cfg.e3.literature.to_dict().items():
             if n == "circle":
-                lit["circle_range"] = tuple(L["range"])
+                lit["circle_range"] = tuple(L["groups"][0]["range"])
         paths += plotting.fig_e3(e3, lit, FIG)
     if e4:
         paths += plotting.fig_e4(e4, FIG)
