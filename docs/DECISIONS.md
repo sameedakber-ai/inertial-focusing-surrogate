@@ -201,3 +201,9 @@ Numbers here are copied from `results/e0/summary.json`.
 - **Decision.** The gates stay failed in every report. Nothing was tuned to
   move them. E1 to E4 proceed with the reimplementation as is, since the
   released-checkpoint check shows the data and features are faithful.
+
+## Frozen targets
+
+The E1 to E4 targets, the E3 literature ranges and the E2 selection rule were
+frozen in commit `bd43085` (configs/default.yaml), before E1 to E4 were run.
+Any later change to these sections is listed here.
