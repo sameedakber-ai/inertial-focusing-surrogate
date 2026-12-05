@@ -79,14 +79,15 @@ def _ellipse(ax, mean, cov, c2, **kw) -> None:
 
 
 def fig_pipeline(out: Path) -> list[Path]:
-    fig, ax = plt.subplots(figsize=(9.0, 2.0))
+    fig = plt.figure(figsize=(10.0, 2.0))
+    ax = fig.add_axes((0.0, 0.08, 1.0, 0.9))
     ax.axis("off")
     steps = [
         ("cross-section", "polygon or spline"),
         ("duct flow", "Poisson solver:\nw, first and second\nderivatives"),
         ("local features", "Re_p, w_x a/w, ...\n(geometry-free)"),
         ("lift field", "ensemble of MLPs:\nC_L and its spread"),
-        ("focusing positions", "zeros of the lift,\nstability, 90 % regions"),
+        ("focusing", "zeros of the lift,\nstability, 90 % regions"),
         ("design", "Bayesian optimisation\nwith applicability check"),
     ]
     n = len(steps)
@@ -103,8 +104,8 @@ def fig_pipeline(out: Path) -> list[Path]:
                 lw=0.8,
             )
         )
-        ax.text(x + 0.5 / n - 0.005, 0.72, t, ha="center", va="center", fontsize=8.5, weight="bold")
-        ax.text(x + 0.5 / n - 0.005, 0.42, s, ha="center", va="center", fontsize=7, color=MUTED)
+        ax.text(x + 0.5 / n - 0.005, 0.72, t, ha="center", va="center", fontsize=8, weight="bold")
+        ax.text(x + 0.5 / n - 0.005, 0.42, s, ha="center", va="center", fontsize=6.5, color=MUTED)
         if i < n - 1:
             ax.annotate(
                 "",
@@ -124,19 +125,31 @@ def fig_e0(e0: dict[str, Any], out: Path) -> list[Path]:
     fig, axs = plt.subplots(1, 3, figsize=(11.0, 3.2), gridspec_kw={"wspace": 0.35})
     r0 = e0["r0"]
     paper = r0["paper"]
-    labels = ["paper", "ours (paper\nprotocol)", "ours (strict)", "ours\n(Nesterov SGD)"]
-    keys = [None, "ours_paper_protocol", "ours_strict", "ours_nesterov"]
+    labels = ["paper", "ours\npaper protocol", "ours\nstrict"]
+    keys = [None, "ours_paper_protocol", "ours_strict"]
+    gate = r0["gate"]
+    split = r0.get("posthoc_split_variability")
     for ax, m, unit in ((axs[0], "angle50", "deg"), (axs[1], "mag50", "%")):
         vals = [paper[m]] + [r0[k][m] for k in keys[1:]]
         sds = [0] + [r0[k][f"{m}_sd"] for k in keys[1:]]
-        cols = [MUTED, BLUE, AQUA, PURPLE]
-        ax.bar(range(4), vals, yerr=sds, color=cols, capsize=3)
-        tol = 0.5 if m == "angle50" else 1.0
-        ax.axhspan(paper[m] - tol, paper[m] + tol, color=YELLOW, alpha=0.25, lw=0, label="gate")
-        ax.set_xticks(range(4), labels, fontsize=7)
+        ax.bar(range(3), vals, yerr=sds, color=[MUTED, BLUE, AQUA], capsize=3, width=0.6)
+        lo, hi = gate["angle_target" if m == "angle50" else "mag_target"]
+        ax.axhspan(lo, hi, color=YELLOW, alpha=0.3, lw=0, label="gate band")
+        if split:
+            v = split["per_seed"][m]
+            ax.plot([3] * len(v), v, "o", color=ORANGE, ms=4, label="post hoc: 5 splits")
+            labels_m = [*labels, "ours\n5 splits"]
+        else:
+            labels_m = labels
+        ax.set_xticks(range(len(labels_m)), labels_m, fontsize=7)
+        ax.set_xlabel(
+            f"not shown: ours with Nesterov SGD, {r0['ours_nesterov'][m]:.1f} {unit}",
+            fontsize=6.5,
+            color=MUTED,
+        )
         ax.set_ylabel(f"median {'angle' if m == 'angle50' else 'magnitude'} error ({unit})")
         ax.set_title(f"r0 test set, median {'angle' if m == 'angle50' else 'magnitude'} error")
-        ax.legend(loc="upper left")
+        ax.legend(loc="upper left", fontsize=6.5)
     ax = axs[2]
     sol = e0["solver"]
     mk = {"rectangle_AR2": "o", "circle": "s", "triangle": "^"}
@@ -156,6 +169,8 @@ def fig_e0(e0: dict[str, Any], out: Path) -> list[Path]:
     ax.loglog(h, 0.5 * (h / h[0]) ** -2.0, color=MUTED, ls="--", lw=0.8, label="slope -2")
     ax.axhline(0.005, color=BLUE, ls=":", lw=0.8)
     ax.axhline(0.02, color=ORANGE, ls=":", lw=0.8)
+    ax.set_xticks(h, [str(int(v)) for v in h])
+    ax.minorticks_off()
     ax.set_xlabel("grid cells across the section")
     ax.set_ylabel("max relative error")
     ax.set_title("duct solver against analytic solutions")
@@ -176,7 +191,7 @@ def fig_e0_table(e0: dict[str, Any], out: Path) -> list[Path]:
             ax.bar(x + w / 2, ours, w, color=GEOM_COLOR[g], label=f"test {GEOM_LABEL[g]}")
         ax.set_xticks(range(3), ["train {R}", "train {R,T}", "train {R,T,S}"])
         ax.set_ylabel(f"median {'angle' if m == 'angle50' else 'magnitude'} error ({unit})")
-        ax.set_title("paper (light) and ours (dark), Table S5 without P")
+        ax.set_title("Table S5 without P: paper (light), ours (dark)")
         ax.legend(fontsize=7)
     return save(fig, out, "fig2b_e0_generalisation")
 
