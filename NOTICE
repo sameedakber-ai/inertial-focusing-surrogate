@@ -1,0 +1,20 @@
+Third-party work used by this project
+=====================================
+
+1. Ward-Bond, Mashadian, Chan and Young (2026), "Geometry-free prediction of
+   inertial lift forces in microfluidic devices using deep learning",
+   arXiv:2605.08109. Code and checkpoints: https://github.com/jwardbond/MF-lift
+   (GNU GPL v3.0).
+   - The method (features, target definition, network, training settings,
+     augmentation, metrics) is reimplemented here from the paper and the
+     released code. No source file of MF-lift is copied into this repository.
+   - `make data` clones MF-lift at a pinned commit into data/external/ (not
+     committed) to compare against the authors' released checkpoints.
+
+2. Su, Chen, Zhu and Hu (2021), "Machine learning assisted fast prediction of
+   inertial lift in microchannels", Lab Chip 21, 2544-2556,
+   doi:10.1039/D1LC00225B. The DNS lift databases in its Electronic
+   Supplementary Information (files lift_database_*.data) are the training
+   data. They are not redistributed here; scripts/download_data.py fetches or
+   verifies the ESI archive (copyright The Royal Society of Chemistry and the
+   authors).

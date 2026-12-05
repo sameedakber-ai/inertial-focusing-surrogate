@@ -1,0 +1,45 @@
+# All numbers used by the pipeline. Targets (gates) are frozen before E1 to E4;
+# see docs/DECISIONS.md for the freezing commit.
+
+seed: 0
+threads: 3
+
+physics:
+  H: 5.0e-5          # channel height of the Su et al. datasets, m
+  rho: 1000.0        # water density, kg/m^3 (Re = rho U_m H / mu reproduces U_m = 1..4 m/s)
+  mu: 1.0e-3         # water viscosity, Pa s
+
+data:
+  raw_zip: data/raw/d1lc00225b1_suppl.zip
+  raw_zip_url: https://pubs.rsc.org/lc/article-supplement/730595/zip/d1lc00225b1_suppl/
+  raw_zip_sha256: 502be3e5daf7e8e27ef9db5d96fa05ae845b9c3a8589d8164d11eb66482701b7
+  raw_dir: "data/raw/su2021/Supplementary Information/MATLAB code"
+  processed: data/processed/lift_dataset.csv
+  geometries: [R, T, S]
+  mfl_repo: https://github.com/jwardbond/MF-lift.git
+  mfl_commit: 2652687
+  mfl_dir: data/external/MF-lift
+
+flow:
+  cells_per_H: 200   # duct-solver grid cells per channel height H for the dataset features
+  verify_cells: [25, 50, 100, 200, 400]   # refinement levels for E0 verification (cells per shortest side)
+  verify_band: 0.05  # evaluation points at least this fraction of the shortest side from walls
+  verify_points: 3000
+
+model:
+  hidden: [256, 128, 64]
+
+training:                # released Ward-Bond code defaults (src/train.py, src/model.py)
+  optimizer: adam
+  lr: 1.0e-3
+  lr_sgd: 1.0e-3         # only for the Nesterov SGD sensitivity check
+  lr_factor: 0.5
+  lr_patience: 20
+  lr_min: 1.0e-6
+  batch_size: 32
+  max_epochs: 300
+  patience: 30
+  nll_logvar_min: -40.0
+  nll_logvar_max: 5.0
+  logmag_eps: 1.0e-6
+  logmag_lambda: 1.0

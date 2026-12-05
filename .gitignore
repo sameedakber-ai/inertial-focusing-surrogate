@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Third-party data are downloaded by scripts/download_data.py, never committed
+/data/
+
+# Local scratch
+*.log
+.DS_Store
+*Zone.Identifier
+*:mshield
+
+# Brief used to set up the project (kept out of the repository)
+BRIEF.md
