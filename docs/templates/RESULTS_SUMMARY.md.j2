@@ -1,0 +1,171 @@
+{#- Rendered by `make report` from results/summary.json. Do not edit by hand. -#}
+{%- set e0 = s.e0 -%}
+{%- set r0 = e0.r0 -%}
+# Results summary
+
+Every number below is read from `results/summary.json` by `make report`;
+`make check-docs` fails if this file and the JSON disagree. "Post hoc" marks
+analyses added after the corresponding result was seen. Lift data: DNS of Su
+et al. (2021), as used by Ward-Bond et al. (2026).
+
+Metrics (Ward-Bond et al.): angle error between predicted and DNS lift
+vectors; relative magnitude error | |C_pred| - |C| | / |C|; medians
+(angle50, mag50) and 90th percentiles (angle90, mag90). `C_L = F / (rho w^2 a^2)`, with w the undisturbed
+velocity at the particle centre and a the particle diameter.
+
+## Gates
+
+| id | check | target | result | passed |
+|---|---|---|---|---|
+{% for g in s.gates %}
+| {{ g.id }} | {{ g.name }} | {{ g.target }} | {{ g.value }} | {{ "yes" if g.passed else "no" }} |
+{% endfor %}
+
+## E0: duct solver
+
+Maximum relative error at the finest grid
+({{ s.config.flow.verify_cells[-1] }} cells across the section), over points at
+least {{ s.config.flow.verify_band | pct(0) }} % of the shortest side from the
+wall. Observed order from the three coarsest grids.
+
+| case | w | w_x | w_y | w_xx | w_yy | w_xy | order of w | order of w_xx |
+|---|---|---|---|---|---|---|---|---|
+{% for c in ["rectangle_AR2", "circle", "triangle"] %}
+{% set lv = e0.solver[c].levels[-1] %}
+| {{ c | replace("_", " ") }} | {{ lv.w | sci(1) }} | {{ lv.wx | sci(1) }} | {{ lv.wy | sci(1) }} | {{ lv.wxx | sci(1) }} | {{ lv.wyy | sci(1) }} | {{ lv.wxy | sci(1) }} | {{ e0.solver[c].order.w | f(1) }} | {{ e0.solver[c].order.wxx | f(1) }} |
+{% endfor %}
+
+The exact triangle solution is a cubic polynomial, for which the five-point
+Laplacian is exact; the remaining error comes from the wall stencils and the
+interpolation, which is why its observed order exceeds two. The circle is a
+polygon, so its error levels off at the polygon approximation.
+
+## E0: r0 reproduction
+
+{{ r0.n_train }} training and {{ r0.n_test }} test points. Mean (standard
+deviation) over {{ s.config.e0.seeds | length }} training seeds on one split.
+
+| model | MSE | angle50 (deg) | angle90 (deg) | mag50 (%) | mag90 (%) | `R^2` x | `R^2` y |
+|---|---|---|---|---|---|---|---|
+| paper | {{ r0.paper.mse | sci(2) }} | {{ r0.paper.angle50 }} | | {{ r0.paper.mag50 }} | | {{ r0.paper.r2x }} | {{ r0.paper.r2y }} |
+{% for k, lab in [("ours_paper_protocol", "ours, paper protocol"), ("ours_strict", "ours, strict"), ("ours_nesterov", "ours, Nesterov SGD")] %}
+{% set m = r0[k] %}
+| {{ lab }} | {{ m.mse | sci(2) }} | {{ m.angle50 | f }} ({{ m.angle50_sd | f }}) | {{ m.angle90 | f(1) }} | {{ m.mag50 | f }} ({{ m.mag50_sd | f }}) | {{ m.mag90 | f(1) }} | {{ m.r2x | f(4) }} | {{ m.r2y | f(4) }} |
+{% endfor %}
+{% set m = e0.released_checkpoints.r0_on_our_r0_test %}
+| authors' released checkpoint, our features | {{ m.mse | sci(2) }} | {{ m.angle50 | f }} | {{ m.angle90 | f(1) }} | {{ m.mag50 | f }} | {{ m.mag90 | f(1) }} | {{ m.r2x | f(4) }} | {{ m.r2y | f(4) }} |
+{% set m = r0.posthoc_split_variability %}
+| post hoc: paper protocol, {{ m.split_seeds | length }} splits | {{ m.mse | sci(2) }} | {{ m.angle50 | f }} ({{ m.angle50_sd | f }}) | {{ m.angle90 | f(1) }} | {{ m.mag50 | f }} ({{ m.mag50_sd | f }}) | {{ m.mag90 | f(1) }} | {{ m.r2x | f(4) }} | {{ m.r2y | f(4) }} |
+
+Paper protocol: early stopping on the test file, as in the released r0
+configuration. Strict: early stopping on a part of the training points. The
+released r0 checkpoint saw {{ e0.released_checkpoints.r0_checkpoint_info.rows_per_epoch_range | join(" to ") }}
+rows per epoch ({{ e0.released_checkpoints.r0_checkpoint_info.steps_per_epoch | f(0) }}
+steps at batch {{ e0.released_checkpoints.r0_checkpoint_info.batch_size }}).
+
+## E0: generalisation (Table S5 without the trapezoid)
+
+Augment, then split rows ("row" protocol, as in the paper). One seed. Paper
+values in brackets.
+
+| train | test | angle50 | angle90 | mag50 | mag90 |
+|---|---|---|---|---|---|
+{% for tr in ["R", "RT", "RTS"] %}
+{% for g in ["R", "T", "S"] %}
+{% set m = e0.table[tr][g] %}{% set p = e0.table_paper[tr][g] %}
+| {{ tr }} | {{ g }} | {{ m.angle50 | f(1) }} ({{ p[0] }}) | {{ m.angle90 | f(1) }} ({{ p[1] }}) | {{ m.mag50 | f(1) }} ({{ p[2] }}) | {{ m.mag90 | f(1) }} ({{ p[3] }}) |
+{% endfor %}
+{% endfor %}
+
+| trend | ours | on the paper's table |
+|---|---|---|
+{% for k, v in e0.table_trends.items() if v is mapping %}
+| {{ k | replace("_", " ") }} | {{ "holds" if v.passed else "fails" }} | {{ "holds" if e0.table_trends_on_paper_table[k].passed else "fails" }} |
+{% endfor %}
+
+## E1: uncertainty
+
+{{ s.config.e1.n_members }} members, group split (all rotated copies of a DNS
+point in one subset), bootstrap of training points, different seeds.
+
+| ensemble | test | angle50 | mag50 | 90 % coverage x | 90 % coverage y | Spearman(sd, abs. error) | Spearman(sd / abs C, mag error) |
+|---|---|---|---|---|---|---|---|
+{% for lab, key in [("mean-only", "in_dist"), ("heteroscedastic", "hetero")] %}
+{% for g in ["R", "T", "S", "all"] %}
+{% set a = s.e1[key][g] %}
+| {{ lab }} | {{ g }} | {{ a.metrics.angle50 | f(1) }} | {{ a.metrics.mag50 | f(1) }} | {{ a.coverage90[0] | pct(0) }} % | {{ a.coverage90[1] | pct(0) }} % | {{ a.spearman_u_err | f }} | {{ a.spearman_urel_mag | f }} |
+{% endfor %}
+{% endfor %}
+
+By |C_L| bin (mean-only ensemble, all test points):
+
+| abs C_L from | to | n | angle50 | mag50 | median sd / abs C | median abs error / abs C | coverage x | coverage y |
+|---|---|---|---|---|---|---|---|---|
+{% for b in s.e1.in_dist.all.bins %}
+| {{ b.lo | sci(0) }} | {{ b.hi | sci(0) }} | {{ b.n }} | {{ b.angle50 | f(1) }} | {{ b.mag50 | f(1) }} | {{ b.u_rel50 | f(3) }} | {{ b.err_rel50 | f(3) }} | {{ b.coverage90[0] | pct(0) }} % | {{ b.coverage90[1] | pct(0) }} % |
+{% endfor %}
+
+Leave one geometry out (ensembles trained on the other two):
+
+| held out | median sd, seen test | median sd, held-out test | ratio (gated) | ratio of sd / abs C | mag50 seen | mag50 held out | coverage x held out | post hoc: test points outside applicability |
+|---|---|---|---|---|---|---|---|---|
+{% for g in ["R", "T", "S"] %}
+{% set v = s.e1.logo[g] %}
+| {{ g }} | {{ v.u50_in | sci(2) }} | {{ v.u50_out | sci(2) }} | {{ v.ratio | f }} | {{ v.ratio_rel | f }} | {{ s.e1.in_dist[g].metrics.mag50 | f(1) }} | {{ v.out.metrics.mag50 | f(1) }} | {{ v.out.coverage90[0] | pct(0) }} % | {{ s.e1.posthoc.doa_logo[g]["frac_outside_" ~ g] | pct(1) }} % |
+{% endfor %}
+
+Post hoc, selective prediction ranked by sd / |C_L,pred| (Spearman with the
+angle error {{ s.e1.posthoc.spearman_urel_angle | f }}):
+
+| fraction kept | {% for x in s.e1.posthoc.selective_fractions %}{{ x | f(1) }} | {% endfor %}
+
+|---|{% for x in s.e1.posthoc.selective_fractions %}---|{% endfor %}
+
+| angle50 (deg) | {% for x in s.e1.posthoc.selective_angle50_by_urel %}{{ x | f(1) }} | {% endfor %}
+
+| mag50 (%) | {% for x in s.e1.posthoc.selective_mag50_by_urel %}{{ x | f(1) }} | {% endfor %}
+
+{% if s.e2 is defined %}
+{% include "e2_section.md.j2" %}
+{% endif %}
+
+## E3: focusing positions
+
+Re = {{ s.config.e3.Re | f(0) }} (maximum velocity, L = {{ (s.config.physics.H * 1e6) | f(0) }} um),
+a / L = {{ s.config.e3.kappa }}. Normalised position: distance from the centre
+over the half-side (square, rectangle), over the inradius (triangle), r / R
+(circle), or height above the flat wall over the height (semicircle).
+p(exist): fraction of members with a matching stable point.
+
+| case | stable (mean field) | members' counts | normalised positions | p(exist) | literature |
+|---|---|---|---|---|---|
+{% for n in s.config.e3.gate_cases %}
+{% set c = s.e3.cases[n] %}{% set g = s.e3.gate[n] %}
+| {{ n | replace("_", " ") }} | {{ c.n_stable }} | {{ (c.get("member_n_stable") or []) | unique | join(", ") }} | {{ c.normalised | map("f") | join(", ") }} | {{ (c.get("p_exist_points") or [c.get("p_exist")]) | map("f") | join(", ") }} | {{ g.expected }}; {{ g.literature_ranges | map("join", " to ") | unique | join("; ") }} |
+{% endfor %}
+| semicircle | {{ s.e3.cases.semicircle.n_stable }} | {{ s.e3.cases.semicircle.member_n_stable | unique | join(", ") }} | {{ s.e3.cases.semicircle.height_fraction | map("f") | join(", ") }} | {{ s.e3.cases.semicircle.p_exist_points | map("f") | join(", ") }} | {{ s.config.e3.literature.semicircle.n_stable }}; {{ s.config.e3.literature.semicircle.height_fraction | join(", ") }} |
+
+Circle: 90 % interval of the members' ring radius
+{{ s.e3.cases.circle.credible90 | map("f", 3) | join(" to ") }}.
+
+Square, against the zeros of the interpolated DNS lift (median over the
+zeros found; the interpolant gives duplicate zeros at some conditions):
+
+| Re | a / L | stable | median normalised position | DNS stable zeros | DNS median |
+|---|---|---|---|---|---|
+{% for lab in ["kappa", "Re"] %}
+{% for r in s.e3.sweeps[lab] %}
+| {{ r.Re | f(0) }} | {{ r.kappa }} | {{ r.n_stable }} | {{ r.normalised | median | f(3) }} | {{ r.dns_n_stable }} | {{ r.dns_normalised | median | f(3) }} |
+{% endfor %}
+{% endfor %}
+
+{% if s.e4 is defined %}
+{% include "e4_section.md.j2" %}
+{% endif %}
+## Run times (minutes)
+
+| step | minutes |
+|---|---|
+{% for k, v in s.timings_min.items() %}
+| {{ k }} | {{ v | f(0) }} |
+{% endfor %}

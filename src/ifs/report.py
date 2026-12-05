@@ -30,6 +30,8 @@ FIG = RESULTS / "figures"
 # references such as "Figure 2", "Table S5", "E1", "Section 3"
 STRUCTURAL_RE = re.compile(
     r"(?m)^\s*\d+\.\s|^#+\s*\d+\.?|\b(?:Figure|Fig\.|Table|Section|eqn)\s*S?\d+[a-z]?"
+    r"|\b90 ?%|\b90th"  # the fixed 90 % interval / percentile of the metrics
+    r"|\b(?:19|20)\d\d\b|arXiv:\d+\.\d+|GPL-3\.0|SHA-256"  # citations and names
 )
 
 
@@ -111,6 +113,10 @@ def build_summary(cfg: Cfg) -> dict[str, Any]:
             )
         )
         s["e0"] = e0
+        tp = e0.get("table_trends_on_paper_table", {})
+        s["e0_trends_match_paper"] = bool(tp) and all(
+            v["passed"] == tp[k]["passed"] for k, v in t.items() if isinstance(v, dict)
+        )
     if e1:
         g = e1["gate"]
         G.append(
@@ -141,7 +147,31 @@ def build_summary(cfg: Cfg) -> dict[str, Any]:
                     v["passed"],
                 )
             )
-        s["e3"] = e3
+        keep = (
+            "n_stable",
+            "normalised",
+            "member_n_stable",
+            "height_fraction",
+            "credible90",
+            "r_eq_mean_field",
+            "p_exist",
+            "Re",
+            "kappa",
+        )
+        s["e3"] = {
+            "gate": e3["gate"],
+            "sweeps": e3["sweeps"],
+            "cases": {
+                n: {
+                    **{k: c[k] for k in keep if k in c},
+                    "p_exist_points": [
+                        cl["p_exist"] for cl in c.get("clusters", []) if cl["from_mean_field"]
+                    ],
+                    "dns_stable": [p["x"] for p in c.get("dns", []) if p["stable"]],
+                }
+                for n, c in e3["cases"].items()
+            },
+        }
     if e4:
         s["e4"] = _e4_brief(e4)
     s["all_gates_passed"] = all(g["passed"] for g in G if g["passed"] is not None)
@@ -214,7 +244,15 @@ def _env() -> jinja2.Environment:
     def sci(x: Any, nd: int = 2) -> str:
         return "n/a" if x is None else f"{float(x):.{nd}e}"
 
-    env.filters.update({"f": f, "pct": pct, "sci": sci, "mean": lambda v: float(np.mean(v))})
+    env.filters.update(
+        {
+            "f": f,
+            "pct": pct,
+            "sci": sci,
+            "mean": lambda v: float(np.mean(v)),
+            "median": lambda v: float(np.median(v)) if len(v) else None,
+        }
+    )
     return env
 
 

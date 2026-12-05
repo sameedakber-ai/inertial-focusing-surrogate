@@ -1,0 +1,235 @@
+{#- Rendered by `make report` from results/summary.json. Do not edit README.md by hand. -#}
+{%- set r0 = s.e0.r0 -%}
+{%- set rel = s.e0.released_checkpoints -%}
+{%- set split = r0.posthoc_split_variability -%}
+{%- set e1 = s.e1 -%}
+# Inertial focusing surrogate
+
+A geometry-free model of the inertial lift on a particle in a straight
+microchannel, extended with uncertainty, tested under leave-one-geometry-out,
+and used to predict and design focusing positions for arbitrary
+cross-sections. A small proof of concept; all designs are surrogate
+predictions, not verified by simulation or experiment.
+
+This project builds on the open code of Ward-Bond, Mashadian, Chan and Young
+(2026), "Geometry-free prediction of inertial lift forces in microfluidic
+devices using deep learning", [arXiv:2605.08109](https://arxiv.org/abs/2605.08109),
+code at [github.com/jwardbond/MF-lift](https://github.com/jwardbond/MF-lift),
+and on the direct numerical simulation (DNS) lift data of Su, Chen, Zhu and Hu
+(2021) that they trained on. Their model, metrics and protocol are reimplemented
+here (their code is GPL-3.0 and is not copied); everything else is an addition.
+
+## Motivation
+
+A lift model that needs only the local undisturbed flow can be applied to any
+channel cross-section, which makes device design fast. Design depends on
+focusing positions, where the lift is close to zero, and that is exactly where
+relative errors of a lift model are largest. A designer also needs to know
+when the model is extrapolating to a flow it has not seen. This project asks
+how far the published model can be trusted for that use, and what an
+uncertainty-aware version changes.
+
+## Headline figure
+
+{% if s.e4 is defined %}
+![Inverse design, naive against uncertainty-aware](results/figures/fig6_e4_design.png)
+
+Optimal cross-sections for separating two particle sizes, found by Bayesian
+optimisation on the surrogate. Left: optimising the ensemble mean only.
+Right: penalising ensemble disagreement and rejecting designs outside the
+domain of applicability. Surrogate predictions, not DNS-verified.
+{% endif %}
+
+### Gates
+
+Targets were frozen before the experiments were run (`docs/DECISIONS.md`).
+
+| id | check | target | result | passed |
+|---|---|---|---|---|
+{% for g in s.gates %}
+| {{ g.id }} | {{ g.name }} | {{ g.target }} | {{ g.value }} | {{ "yes" if g.passed else "no" }} |
+{% endfor %}
+
+## Findings
+
+**Reproduction (E0).** The duct-flow solver matches the analytic rectangle,
+circle and equilateral-triangle solutions to a maximum relative error of
+{{ s.e0.solver.gate_w.value | sci(1) }} for the velocity and
+{{ s.e0.solver.gate_deriv.value | sci(1) }} for its derivatives. On the r0
+split ({{ r0.n_train }} training and {{ r0.n_test }} test points) our models
+reach a median angle error of {{ r0.ours_paper_protocol.angle50 | f }} deg and
+a median magnitude error of {{ r0.ours_paper_protocol.mag50 | f }} % (mean of
+{{ s.config.e0.seeds | length }} seeds), against {{ r0.paper.angle50 }} deg and
+{{ r0.paper.mag50 }} % in the paper. The gate is two-sided, so it fails: our
+models are more accurate than the paper's on these metrics. The authors'
+released checkpoint gives {{ rel.r0_on_our_r0_test.angle50 | f }} deg and
+{{ rel.r0_on_our_r0_test.mag50 | f }} % on our recomputed features, so the
+features are faithful; its metadata shows it was trained on
+{{ rel.r0_checkpoint_info.rows_per_epoch_range[0] }} or more rows per epoch, not
+the {{ r0.n_train }} stated. Post hoc, retraining on other random splits gives
+{{ split.per_seed.angle50 | min | f }} to {{ split.per_seed.angle50 | max | f }} deg
+and {{ split.per_seed.mag50 | min | f }} to {{ split.per_seed.mag50 | max | f }} %:
+the split alone moves the result by more than the gate tolerance.
+{% if s.e0_trends_match_paper %}
+Each qualitative generalisation trend of their Table S5 holds in our table
+exactly when it holds in the paper's; the failed trend (the semicircle hardest
+in every row) is false on the paper's table too.
+{% else %}
+Some qualitative generalisation trends of their Table S5 differ between our
+table and the paper's (docs/RESULTS_SUMMARY.md).
+{% endif %}
+
+**Uncertainty (E1).** A deep ensemble of {{ s.config.e1.n_members }} members is
+overconfident in distribution: its central 90 % intervals cover
+{{ e1.in_dist.all.coverage90[0] | pct(0) }} % and
+{{ e1.in_dist.all.coverage90[1] | pct(0) }} % of the test values of the two
+lift components. A heteroscedastic ensemble covers
+{{ e1.hetero.all.coverage90[0] | pct(0) }} % and
+{{ e1.hetero.all.coverage90[1] | pct(0) }} % (underconfident). Relative
+uncertainty tracks relative error in every |C_L| bin, and (post hoc)
+keeping the {{ e1.posthoc.selective_fractions[0] | pct(0) }} % of points with
+the smallest relative uncertainty lowers the median angle error from
+{{ e1.posthoc.selective_angle50_by_urel[-1] | f(1) }} to
+{{ e1.posthoc.selective_angle50_by_urel[0] | f(1) }} deg. The
+out-of-distribution test is the main negative result: when a geometry is held
+out, its errors grow but the ensemble's uncertainty barely does. The median
+uncertainty ratio exceeded {{ e1.gate.threshold }} for
+{{ e1.gate.n_pass }} of {{ e1.gate.ratios | length }} held-out geometries (gate: {{ e1.gate.required }}).
+Post hoc, the reason is visible in feature space: of the test points of a
+held-out rectangle or semicircle, only
+{{ e1.posthoc.doa_logo.R.frac_outside_R | pct(1) }} % and
+{{ e1.posthoc.doa_logo.S.frac_outside_S | pct(1) }} % lie outside the
+applicability region of the other two geometries, so their local flows look
+familiar to the model; for the triangle it is
+{{ e1.posthoc.doa_logo.T.frac_outside_T | pct(0) }} %, and the triangle is the
+one case where uncertainty rose. Geometry-free inputs make an unseen geometry
+hard to detect from the inputs alone.
+
+{% if s.e2 is defined %}
+{%- set e2 = s.e2 -%}
+**Fixes and data drift (E2).** {{ e2_text }}
+
+{% endif %}
+**Focusing positions (E3).** For a square, a rectangle of aspect ratio two, an equilateral
+triangle (a shape not in the training data) and a circle, at Re =
+{{ s.config.e3.Re | f(0) }} and a / L = {{ s.config.e3.kappa }}, the ensemble
+{% if s.e3.gate.passed %}predicts the published number of stable positions in every case, at
+locations inside the literature ranges:{% else %}gives:{% endif %}
+
+
+{% for n in s.config.e3.gate_cases %}
+- {{ n | replace("_", " ") }}: {{ s.e3.gate[n].n_stable }} stable, normalised
+  position{{ "s" if s.e3.gate[n].normalised | length > 1 else "" }}
+  {{ s.e3.gate[n].normalised | map("f") | join(", ") }} (literature range
+  {{ s.e3.gate[n].literature_ranges | map("join", " to ") | unique | join("; ") }}).
+{% endfor %}
+
+For the semicircle the model finds two positions on the symmetry line at
+{{ s.e3.cases.semicircle.height_fraction | map("f") | join(" and ") }} of the
+height, near the values
+{{ s.config.e3.literature.semicircle.height_fraction | join(" and ") }} reported by
+Kim et al. (2016), but only
+{{ s.e3.cases.semicircle.p_exist_points | min | pct(0) }} % of the members
+agree on one of them. Across particle size and Reynolds number in the square
+the predicted positions follow the trends of the DNS lift.
+
+{% if s.e4 is defined %}
+**Inverse design (E4).** {{ e4_text }}
+
+{% endif %}
+## What was done
+
+Methods are in [docs/METHODS.md](docs/METHODS.md), every decision and
+deviation in [docs/DECISIONS.md](docs/DECISIONS.md), a reading guide to the
+code in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md), and all numbers in
+[docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md).
+
+## Reproduce
+
+Prerequisites: Linux or macOS, Python as pinned in `.python-version`, and
+[uv](https://docs.astral.sh/uv/). CPU only.
+
+```bash
+make all      # download data, build features, run E0 to E4, report
+make report   # figures, results/summary.json, this README
+make test     # unit and integration tests
+```
+
+The DNS data are downloaded by `scripts/download_data.py`. The publisher
+blocks scripted downloads, so the script may ask you to save one zip file
+from a browser; it then checks the SHA-256 and continues. Run times on the
+machine used (minutes, shared CPU):
+{% for k, v in s.timings_min.items() %}
+{{ k }} {{ v | f(0) }}{{ "," if not loop.last else "." }}
+{% endfor %}
+
+## Limitations
+
+- Training data come only from published DNS (Su et al. 2021); no new
+  simulations were run.
+- Cross-sectional lift only: no Dean flow, no out-of-plane forces, no
+  particle-particle interaction, as in the original work.
+- The duct flow is laminar and fully developed.
+- The designs are not validated by simulation or experiment.
+- The domain-of-applicability check is a heuristic, and E1 shows that
+  feature-space checks do not detect unseen geometries reliably.
+- The authors' trapezoidal dataset and their exact splits are not public, so
+  the reproduction uses three of their four geometries and new random splits.
+- Augmented training ran with larger batches and fewer epochs than the
+  original, to fit a shared CPU.
+
+## Next steps
+
+- Active learning: run new DNS where the ensemble is least certain or where
+  it disagrees with physical constraints.
+- Curved channels with Dean flow.
+- Experimental validation of designed channels.
+- Coupling with particle tracing in device-scale simulations.
+
+## References
+
+- Ward-Bond, Mashadian, Chan, Young (2026). Geometry-free prediction of
+  inertial lift forces in microfluidic devices using deep learning.
+  arXiv:2605.08109. Code: github.com/jwardbond/MF-lift. Data statement:
+  Zenodo doi:10.5281/zenodo.19377330 (not publicly accessible when checked;
+  see docs/DECISIONS.md).
+- Su, Chen, Zhu, Hu (2021). Machine learning assisted fast prediction of
+  inertial lift in microchannels. Lab Chip 21(13), 2544-2556.
+  doi:10.1039/D1LC00225B.
+- Mashhadian, Shamloo (2019). Inertial microfluidics: a method for fast
+  prediction of focusing pattern of particles in the cross section of the
+  channel. Anal. Chim. Acta 1083, 137-149. doi:10.1016/j.aca.2019.06.057.
+- Di Carlo D. (2009). Inertial microfluidics. Lab Chip 9(21), 3038-3046.
+  doi:10.1039/b912547g.
+- Segre G., Silberberg A. (1961). Radial particle displacements in Poiseuille
+  flow of suspensions. Nature 189, 209-210. doi:10.1038/189209a0.
+- Lakshminarayanan B., Pritzel A., Blundell C. (2017). Simple and scalable
+  predictive uncertainty estimation using deep ensembles. Advances in Neural
+  Information Processing Systems 30. arXiv:1612.01474.
+- Lashgari, Niazi Ardekani, Banerjee, Russom, Brandt (2017). Inertial
+  migration of spherical and oblate particles in straight ducts. J. Fluid
+  Mech. 819, 540-561. doi:10.1017/jfm.2017.189.
+- Di Carlo, Edd, Humphry, Stone, Toner (2009). Particle segregation and
+  dynamics in confined flows. Phys. Rev. Lett. 102, 094503.
+  doi:10.1103/PhysRevLett.102.094503.
+- Matas, Morris, Guazzelli (2004). Inertial migration of rigid spherical
+  particles in Poiseuille flow. J. Fluid Mech. 515, 171-195.
+  doi:10.1017/S0022112004000254.
+- Kim, Lee, Wu, Nam, Di Carlo, Lee (2016). Inertial focusing in
+  non-rectangular cross-section microchannels and manipulation of accessible
+  focusing positions. Lab Chip 16(6), 992-1001. doi:10.1039/C5LC01100K.
+- Kim, Kommajosula, Choi, Lee, Jeon, Ganapathysubramanian, Lee (2020).
+  Inertial focusing in triangular microchannels with various apex angles.
+  Biomicrofluidics 14, 024105. doi:10.1063/1.5133640.
+- Christensen, Chu, Anderson, Roper (2022). J. Comput. Phys. 471, 111622.
+  doi:10.1016/j.jcp.2022.111622.
+- Akber S., DeGroot C. T., Siddiqui K. (2023). Numerical investigation of
+  thermo-fluid behaviour in a channel with PCM-filled columns. Int. J. Therm.
+  Sci. 191, 108354. doi:10.1016/j.ijthermalsci.2023.108354.
+
+## Citation and licence
+
+Code: MIT (see LICENSE). Third-party notices: NOTICE. The DNS data are not
+redistributed.
+
+<!-- Acknowledgements and tooling note: to be written by the author -->

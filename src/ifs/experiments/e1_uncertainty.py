@@ -129,8 +129,40 @@ def posthoc(cfg: Cfg) -> dict[str, Any]:
         "selective_angle50_by_urel": metrics.selective_curve(u_rel, ang, fr).tolist(),
         "selective_mag50_by_urel": metrics.selective_curve(u_rel, mag, fr).tolist(),
     }
+    out["doa_logo"] = doa_logo(cfg)
     common.write_json(common.out_dir("e1") / "posthoc.json", out)
     return out
+
+
+def doa_logo(cfg: Cfg) -> dict[str, Any]:
+    """Post hoc: does the feature-space applicability check of E4 flag an unseen
+    geometry? Fitted on the training points of two geometries (group split,
+    un-augmented invariants), applied to the test points of all three."""
+    from ifs.design.applicability import Applicability
+    from ifs.experiments.jobs import make_sets
+
+    res = {}
+    for g in GEOMS:
+        tr = [x for x in GEOMS if x != g]
+        sets = make_sets(
+            {
+                "protocol": "group",
+                "train_geoms": tr,
+                "test_geoms": list(GEOMS),
+                "split_seed": cfg.e1.split_seed,
+                "seed": 0,
+                "features": "base",
+                "aug": "none",
+            },
+            cfg,
+        )
+        doa = Applicability.fit(
+            sets["X"], sets["Xv"], int(cfg.e4.doa_k), float(cfg.e4.doa_quantile)
+        )
+        res[g] = {
+            f"frac_outside_{x}": float(1 - doa.inside(sets["test"][x][0]).mean()) for x in GEOMS
+        }
+    return res
 
 
 def run(cfg: Cfg, workers: int) -> dict[str, Any]:

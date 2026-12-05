@@ -56,7 +56,10 @@ def e0(
     from ifs.experiments import e0_reproduce
 
     cfg = _setup(config)
-    _timed("e0", lambda: e0_reproduce.run(cfg, workers or cfg.threads, reuse_runs))
+    _timed(
+        "e0_reuse" if reuse_runs else "e0",
+        lambda: e0_reproduce.run(cfg, workers or cfg.threads, reuse_runs),
+    )
 
 
 @app.command()

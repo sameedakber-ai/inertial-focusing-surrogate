@@ -242,3 +242,11 @@ Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
 - **Bug found during the run.** Clustering of member points that match no
   mean-field point failed on numpy arrays (`list.remove`); fixed, with a test,
   before the E3 results were produced. No E3 number came from the faulty code.
+- **Post hoc: applicability of held-out geometries.** `results/e1/posthoc.json`
+  (`doa_logo`) fits the E4 applicability check on two geometries and reports
+  the fraction of each geometry's test points outside it. Added after the
+  E1 gate result, to test one explanation of it.
+- **Timing log label.** The summary-only E0 rerun (`--reuse-runs`, which also
+  trained the four post-hoc split models) was first logged as `e0` in
+  `results/timings.txt` and would have replaced the full E0 run time in the
+  README. Its label was corrected to `e0_reuse`; the CLI now writes that label.
