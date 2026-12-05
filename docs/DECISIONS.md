@@ -285,3 +285,10 @@ Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
   are checked for mirror symmetry. No design was re-evaluated.
 - **The applicability check never fired** in E4. Its threshold was fixed on
   validation data before E4 and was not changed.
+
+## Descoped
+
+- **DNS spot-check (stretch goal).** Not done. It was optional, and a 3D
+  particle-frame Navier-Stokes check needs mesh and convergence studies that
+  would not fit the time box on 3 CPU threads. All lift data remain the
+  published DNS of Su et al. (2021); the E4 designs are not DNS-verified.
