@@ -1,0 +1,68 @@
+{%- set e2 = s.e2 -%}
+## E2: fixes and data drift
+
+Group split, {{ s.config.e2.seeds | length }} seeds; mean over seeds. Variants:
+B baseline (augmented MLP); EQ exactly equivariant; HYD adds beta_h and Re_h;
+LM log-magnitude loss; WALL adds the normalised wall distance (not
+geometry-free). Validation score (selection rule, lower is better, B = one):
+{% for v, x in e2.val_scores.items() %}{{ v }} {{ x | f }}{{ ", " if not loop.last else "." }}{% endfor %}
+
+Best combination: {{ e2.best }}.
+
+Median angle error (deg) / median magnitude error (%), trained on {R,T,S}:
+
+| variant | test R | test T | test S | seconds per model | epochs |
+|---|---|---|---|---|---|
+{% for v, a in e2.ablation.items() %}
+| {{ v }} | {{ a.RTS.R.angle50 | f(1) }} / {{ a.RTS.R.mag50 | f(1) }} | {{ a.RTS.T.angle50 | f(1) }} / {{ a.RTS.T.mag50 | f(1) }} | {{ a.RTS.S.angle50 | f(1) }} / {{ a.RTS.S.mag50 | f(1) }} | {{ a.RTS.seconds | f(0) }} | {{ a.RTS.epochs | f(0) }} |
+{% endfor %}
+{% if e2.posthoc is defined %}
+{% set p = e2.posthoc.B_long_RTS %}
+| post hoc: B, {{ e2.posthoc.training.max_epochs }} epochs, batch {{ e2.posthoc.training.batch_size }} | {{ p.R.angle50 | f(1) }} / {{ p.R.mag50 | f(1) }} | {{ p.T.angle50 | f(1) }} / {{ p.T.mag50 | f(1) }} | {{ p.S.angle50 | f(1) }} / {{ p.S.mag50 | f(1) }} | {{ e2.posthoc.seconds | mean | f(0) }} | {{ e2.posthoc.epochs | mean | f(0) }} |
+{% endif %}
+
+Drift matrices (median angle error, deg; rows: training geometries):
+
+| train | B: R | B: T | B: S | {{ e2.best }}: R | {{ e2.best }}: T | {{ e2.best }}: S |
+|---|---|---|---|---|---|---|
+{% for k in ["R", "T", "S", "RT", "RS", "TS", "RTS"] %}
+| {{ k }} | {{ e2.matrix.B[k].R.angle50 | f(1) }} | {{ e2.matrix.B[k].T.angle50 | f(1) }} | {{ e2.matrix.B[k].S.angle50 | f(1) }} | {{ e2.matrix[e2.best][k].R.angle50 | f(1) }} | {{ e2.matrix[e2.best][k].T.angle50 | f(1) }} | {{ e2.matrix[e2.best][k].S.angle50 | f(1) }} |
+{% endfor %}
+
+Drift: change of the metric on an existing geometry when a training geometry
+is added (positive means worse).
+
+| variant | pairs | angle50: mean change | worse | mag50: mean change | worse |
+|---|---|---|---|---|---|
+{% for v in ["B", e2.best] %}
+{% set d = e2["drift_" ~ v] %}
+| {{ v }}, all subsets | {{ d.angle50.n }} | {{ d.angle50.mean_delta | f }} | {{ d.angle50.n_worse }} | {{ d.mag50.mean_delta | f }} | {{ d.mag50.n_worse }} |
+{% endfor %}
+{% for v, d in e2.drift_phase1.items() %}
+| {{ v }}, two to three geometries | {{ d.angle50.n }} | {{ d.angle50.mean_delta | f }} | {{ d.angle50.n_worse }} | {{ d.mag50.mean_delta | f }} | {{ d.mag50.n_worse }} |
+{% endfor %}
+
+Learning curves (train {R,T,S}, seed {{ s.config.e2.seeds[0] }}; mean of the
+median angle errors on R, T and S):
+
+| fraction of training points | {% for p in e2.learning_curves.B %}{{ p.fraction }} | {% endfor %}
+
+|---|{% for p in e2.learning_curves.B %}---|{% endfor %}
+
+{% for v, pts in e2.learning_curves.items() %}
+| {{ v }}: angle50 | {% for p in pts %}{{ [p.R.angle50, p.T.angle50, p.S.angle50] | mean | f(1) }} | {% endfor %}
+
+| {{ v }}: seconds | {% for p in pts %}{{ p.seconds | f(0) }} | {% endfor %}
+
+{% endfor %}
+
+Median magnitude error (%) by |C_L| bin (train {R,T,S}, seed {{ s.config.e2.seeds[0] }}):
+
+| variant | {% for r in e2.cl_bins.B %}{{ r.lo | sci(0) }} | {% endfor %}
+
+|---|{% for r in e2.cl_bins.B %}---|{% endfor %}
+
+{% for v, rows in e2.cl_bins.items() %}
+| {{ v }} | {% for r in rows %}{{ r.mag50 | f(1) }} | {% endfor %}
+
+{% endfor %}

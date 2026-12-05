@@ -171,6 +171,11 @@ e2:
     max_epochs: 300
     patience: 30
     lr_patience: 10
+  posthoc_training_long:   # post hoc (added after the E2 result): longer budget for B
+    batch_size: 256
+    max_epochs: 150
+    patience: 20
+    lr_patience: 8
   lc_variants: [B, EQ]
   lc_fractions: [0.05, 0.1, 0.25, 0.5, 1.0]
   bin_variants: [B, LM, EQ, EQ_HYD_LM]

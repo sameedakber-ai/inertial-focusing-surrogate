@@ -88,6 +88,16 @@ def e2(config: Path | None = CONFIG, workers: int | None = WORKERS) -> None:
     _timed("e2", lambda: e2_fixes.run(cfg, workers or cfg.threads))
 
 
+@app.command("e2-posthoc")
+def e2_posthoc(config: Path | None = CONFIG, workers: int | None = WORKERS) -> None:
+    """Post hoc E2: drift recomputed from the summary, and B with a longer budget."""
+    from ifs.experiments import e2_fixes
+
+    cfg = _setup(config)
+    e2_fixes.resummarise(cfg)
+    _timed("e2_posthoc", lambda: e2_fixes.posthoc(cfg, workers or cfg.threads))
+
+
 @app.command()
 def e3(config: Path | None = CONFIG) -> None:
     """Focusing positions with uncertainty."""

@@ -250,3 +250,24 @@ Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
   trained the four post-hoc split models) was first logged as `e0` in
   `results/timings.txt` and would have replaced the full E0 run time in the
   README. Its label was corrected to `e0_reuse`; the CLI now writes that label.
+
+## E2 outcome
+
+- **Best combination** (pre-registered validation rule): EQ_HYD.
+- **Drift bug fixed after the run.** The phase-1 drift ("same pairs for all
+  variants") used the full matrix for B and the best combination (12 pairs)
+  but only the phase-1 subsets for the others (6 pairs). `drift_summaries`
+  now restricts it; `ifs e2-posthoc` recomputed the drift fields of
+  `results/e2/summary.json` from its own ablation table (no retraining).
+- **Post hoc: longer baseline training.** Every augmented baseline run
+  stopped at its 40-epoch cap, so the architecture comparison was confounded
+  with the training budget. `results/e2/posthoc.json` retrains B on {R,T,S}
+  with batch 256 and up to 150 epochs (same split and seeds). These runs also
+  reached their cap, so B may improve further; the README states the share of
+  the gap this closes.
+- **Log-magnitude loss.** The equivariant model with this loss stopped early
+  (34 to 72 epochs) at very high error. Not investigated further; reported as
+  a failed fix. A likely cause is the unbounded log term for predictions near
+  zero, but this was not tested.
+- **Drift interpretation.** The statement that a more accurate model exposes
+  disagreement between geometries is an interpretation, not a tested result.

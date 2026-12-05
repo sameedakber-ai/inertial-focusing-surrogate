@@ -112,6 +112,61 @@ def drift(matrix: dict[str, dict[str, dict[str, float]]], metric: str) -> dict[s
     }
 
 
+PHASE1_KEYS = tuple(key(s) for s in ALL_SUBSETS if len(s) >= 2)
+
+
+def drift_summaries(summ: dict[str, Any]) -> dict[str, Any]:
+    """Drift of B and the best combination on the full matrix, and of every
+    variant on the phase-1 subsets only (the same pairs for all variants)."""
+    out: dict[str, Any] = {}
+    for v in sorted({"B", summ["best"]}):
+        out[f"drift_{v}"] = {m: drift(summ["ablation"][v], m) for m in ("angle50", "mag50")}
+    out["drift_phase1"] = {
+        v: {m: drift({k: a[k] for k in PHASE1_KEYS if k in a}, m) for m in ("angle50", "mag50")}
+        for v, a in summ["ablation"].items()
+    }
+    return out
+
+
+def resummarise(cfg: Cfg) -> dict[str, Any]:
+    """Recompute the drift fields of results/e2/summary.json from its own ablation table
+    (no training). Used after the phase-1 drift bug fix (docs/DECISIONS.md)."""
+    p = common.out_dir("e2") / "summary.json"
+    summ = common.read_json(p)
+    summ.update(drift_summaries(summ))
+    common.write_json(p, summ)
+    return summ
+
+
+def posthoc(cfg: Cfg, workers: int) -> dict[str, Any]:
+    """Post hoc (added after the E2 results): the baseline B on {R,T,S} with a
+    longer training budget, to separate the effect of the architecture from
+    the epoch cap of the augmented runs. Same split, seeds and data."""
+    e = cfg.e2
+    specs = [
+        _spec(
+            cfg,
+            "B",
+            GEOMS,
+            sd,
+            suffix="_long",
+            training=dict(e.posthoc_training_long.to_dict()),
+        )
+        for sd in e.seeds
+    ]
+    res = common.run_parallel(run_job, specs, workers)
+    out = {
+        "label": "post hoc",
+        "training": dict(e.posthoc_training_long.to_dict()),
+        "B_long_RTS": {g: _mean_metrics(res, g) for g in GEOMS},
+        "epochs": [r["epochs"] for r in res],
+        "seconds": [r["seconds"] for r in res],
+        "val_metrics": [r["val_metrics"] for r in res],
+    }
+    common.write_json(common.out_dir("e2") / "posthoc.json", out)
+    return out
+
+
 def run(cfg: Cfg, workers: int) -> dict[str, Any]:
     out = common.out_dir("e2")
     e = cfg.e2
@@ -173,11 +228,7 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
             summ["ablation"][v][key(s)]["epochs"] = float(np.mean([r["epochs"] for r in runs]))
     for v in sorted({"B", best}):
         summ["matrix"][v] = summ["ablation"][v]
-        summ[f"drift_{v}"] = {m: drift(summ["matrix"][v], m) for m in ("angle50", "mag50")}
-    # drift restricted to phase-1 subsets, for every variant (same pairs for all)
-    summ["drift_phase1"] = {
-        v: {m: drift(summ["ablation"][v], m) for m in ("angle50", "mag50")} for v in VARIANTS
-    }
+    summ.update(drift_summaries(summ))
     # learning curves
     lc = {}
     for v in e.lc_variants:

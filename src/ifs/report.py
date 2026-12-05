@@ -134,6 +134,16 @@ def build_summary(cfg: Cfg) -> dict[str, Any]:
             s["e1"]["posthoc"] = read_json(ph)
     if e2:
         s["e2"] = e2
+        ph = RESULTS / "e2" / "posthoc.json"
+        if ph.exists():
+            s["e2"]["posthoc"] = read_json(ph)
+            # post hoc: share of the B-to-best gap (angle50, train RTS) closed by longer training
+            b, best = e2["ablation"]["B"]["RTS"], e2["ablation"][e2["best"]]["RTS"]
+            bl = s["e2"]["posthoc"]["B_long_RTS"]
+            s["e2"]["budget_share"] = {
+                g: (b[g]["angle50"] - bl[g]["angle50"]) / (b[g]["angle50"] - best[g]["angle50"])
+                for g in ("R", "T", "S")
+            }
     if e3:
         g = e3["gate"]
         for name in cfg.e3.gate_cases:
@@ -210,6 +220,9 @@ def make_figures(cfg: Cfg) -> list[Path]:
             e1["posthoc"] = read_json(ph)
         paths += plotting.fig_e1(e1, FIG)
     if e2:
+        ph = RESULTS / "e2" / "posthoc.json"
+        if ph.exists():
+            e2["posthoc"] = read_json(ph)
         paths += plotting.fig_e2(e2, FIG)
     if e3:
         from ifs.experiments.e3_focusing import literature_marks
@@ -285,10 +298,8 @@ def check_docs() -> list[str]:
         elif p.read_text() != text:
             problems.append(f"{rel} differs from its rendering with results/summary.json")
     tdir = REPO / "docs" / "templates"
-    for tpl in TEMPLATES.values():
-        tp = tdir / tpl
-        if not tp.exists():
-            continue
+    for tp in sorted(tdir.glob("*.j2")):
+        tpl = tp.name
         body = tp.read_text().split("## References")[0]
         stripped = re.sub(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", " ", body, flags=re.S)
         stripped = re.sub(r"\]\([^)]*\)", "]", stripped)

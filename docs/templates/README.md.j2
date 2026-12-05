@@ -107,7 +107,58 @@ hard to detect from the inputs alone.
 
 {% if s.e2 is defined %}
 {%- set e2 = s.e2 -%}
-**Fixes and data drift (E2).** {{ e2_text }}
+{%- set bA = e2.ablation.B.RTS -%}
+{%- set eA = e2.ablation[e2.best].RTS -%}
+{%- set qA = e2.ablation.EQ.RTS -%}
+{%- set lcB = e2.learning_curves.B -%}
+{%- set lcE = e2.learning_curves.EQ -%}
+{%- set dB = e2["drift_B"] -%}
+{%- set dE = e2["drift_" ~ e2.best] -%}
+**Fixes and data drift (E2).** Each fix was trained on every combination of
+training geometries with {{ s.config.e2.seeds | length }} seeds and tested on
+all three. The combination chosen on validation data is {{ e2.best }}
+(exact rotation and reflection equivariance plus the hydraulic features
+beta_h = a / D_h and Re_h). Trained on all three geometries, it lowers the
+median angle error from {{ bA.R.angle50 | f(1) }}, {{ bA.T.angle50 | f(1) }} and
+{{ bA.S.angle50 | f(1) }} deg (baseline, on R, T and S) to
+{{ eA.R.angle50 | f(1) }}, {{ eA.T.angle50 | f(1) }} and
+{{ eA.S.angle50 | f(1) }} deg. The baseline runs hit their epoch cap, so,
+post hoc, the baseline was retrained for
+{{ e2.posthoc.training.max_epochs }} epochs: it reaches
+{{ e2.posthoc.B_long_RTS.R.angle50 | f(1) }}, {{ e2.posthoc.B_long_RTS.T.angle50 | f(1) }} and
+{{ e2.posthoc.B_long_RTS.S.angle50 | f(1) }} deg in
+{{ (e2.posthoc.seconds | mean / 60) | f(0) }} minutes per model, against
+{{ (eA.seconds / 60) | f(0) }} minutes for {{ e2.best }}. The longer budget closes
+{{ e2.budget_share.values() | min | pct(0) }} to
+{{ e2.budget_share.values() | max | pct(0) }} % of the gap; the rest is the
+architecture. Equivariance
+also needs far less data: on
+{{ lcE[0].fraction | pct(0) }} % of the training points the equivariant
+model's mean median angle error is
+{{ [lcE[0].R.angle50, lcE[0].T.angle50, lcE[0].S.angle50] | mean | f(1) }} deg,
+against {{ [lcB[-1].R.angle50, lcB[-1].T.angle50, lcB[-1].S.angle50] | mean | f(1) }} deg
+for the baseline on all of them. The hydraulic features add a little
+(equivariance alone: {{ qA.R.angle50 | f(1) }}, {{ qA.T.angle50 | f(1) }} and
+{{ qA.S.angle50 | f(1) }} deg). The log-magnitude loss for near-zero lift
+lowered the baseline's magnitude error in the smallest |C_L| bin
+({{ e2.cl_bins.B[0].mag50 | f(0) }} to {{ e2.cl_bins.LM[0].mag50 | f(0) }} %)
+but raised the errors everywhere else, and with the equivariant model
+training collapsed; it is reported but not recommended. Equivariance alone
+does more at small |C_L| ({{ e2.cl_bins.EQ[0].mag50 | f(0) }} % in that bin).
+
+Does adding a geometry still hurt after the fixes? Yes, and more
+consistently. Adding a training geometry raised the median angle error on an
+existing geometry in {{ dE.angle50.n_worse }} of {{ dE.angle50.n }} cases for
+{{ e2.best }} (mean change {{ dE.angle50.mean_delta | f }} deg,
+{{ dE.mag50.mean_delta | f(1) }} points in magnitude error), against
+{{ dB.angle50.n_worse }} of {{ dB.angle50.n }} for the baseline (mean
+{{ dB.angle50.mean_delta | f }} deg). A more accurate model exposes the
+disagreement between geometries that the local features cannot resolve; the
+baseline's own error, and its training budget, may hide it. Adding the
+normalised wall distance, which gives up geometry-freeness, reduces the drift
+on the same pairs from {{ e2.drift_phase1[e2.best].angle50.mean_delta | f }} to
+{{ e2.drift_phase1.EQ_HYD_WALL.angle50.mean_delta | f }} deg, consistent with
+missing wall information as one cause.
 
 {% endif %}
 **Focusing positions (E3).** For a square, a rectangle of aspect ratio two, an equilateral

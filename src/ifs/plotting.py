@@ -284,13 +284,16 @@ def fig_e2(e2: dict[str, Any], out: Path) -> list[Path]:
     best = e2["best"]
     subsets = ["R", "T", "S", "RT", "RS", "TS", "RTS"]
     fig, axs = plt.subplots(
-        1, 4, figsize=(15.0, 3.6), gridspec_kw={"wspace": 0.45, "width_ratios": [1, 1, 1.1, 1.1]}
+        1, 4, figsize=(16.0, 3.6), gridspec_kw={"wspace": 0.62, "width_ratios": [1, 1, 1.1, 1.1]}
     )
+    mats = {
+        v: np.array([[e2["matrix"][v][s][g]["angle50"] for g in "RTS"] for s in subsets])
+        for v in ("B", best)
+    }
+    vmax = max(float(np.nanmax(m)) for m in mats.values())
     for ax, v in zip(axs[:2], ["B", best], strict=True):
-        M = np.array([[e2["matrix"][v][s][g]["angle50"] for g in "RTS"] for s in subsets])
-        im = ax.imshow(
-            M, cmap="Blues", vmin=0, vmax=np.nanmax(M) if v == "B" else None, aspect="auto"
-        )
+        M = mats[v]
+        im = ax.imshow(M, cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
         for i in range(M.shape[0]):
             for j in range(3):
                 ax.text(
@@ -300,7 +303,7 @@ def fig_e2(e2: dict[str, Any], out: Path) -> list[Path]:
                     ha="center",
                     va="center",
                     fontsize=7,
-                    color="white" if M[i, j] > 0.6 * np.nanmax(M) else INK,
+                    color="white" if M[i, j] > 0.6 * vmax else INK,
                 )
         ax.set_xticks(range(3), ["test R", "test T", "test S"])
         ax.set_yticks(range(len(subsets)), [f"train {{{','.join(s)}}}" for s in subsets])
@@ -308,19 +311,53 @@ def fig_e2(e2: dict[str, Any], out: Path) -> list[Path]:
         ax.grid(False)
         plt.colorbar(im, ax=ax, shrink=0.8)
     ax = axs[2]
+    lc = e2["learning_curves"]
+    # distinct DNS training points at each fraction (the un-augmented EQ sets)
+    n_pts = {p["fraction"]: p["n_train"] for p in lc.get("EQ", [])}
     for v, c in (("B", BLUE), ("EQ", ORANGE)):
-        pts = e2["learning_curves"].get(v, [])
+        pts = lc.get(v, [])
         if not pts:
             continue
-        n = [p["n_train"] for p in pts]
+        n = [n_pts.get(p["fraction"], np.nan) for p in pts]
         ang = [np.mean([p[g]["angle50"] for g in "RTS"]) for p in pts]
         ax.semilogx(n, ang, marker="o", color=c, label=f"{v} (mean over R, T, S)")
-    ax.set_xlabel("training rows seen per epoch")
+        for x, y, p in zip(n, ang, pts, strict=True):
+            ax.annotate(
+                f"{p['seconds'] / 60:.1f} min",
+                (x, y),
+                textcoords="offset points",
+                xytext=(3, 4),
+                fontsize=5.5,
+                color=c,
+            )
+    ph = e2.get("posthoc")
+    if ph and n_pts:
+        y = np.mean([ph["B_long_RTS"][g]["angle50"] for g in "RTS"])
+        ax.plot(
+            [max(n_pts.values())],
+            [y],
+            "s",
+            color=BLUE,
+            mfc="none",
+            ms=7,
+            label="B, longer training (post hoc)",
+        )
+        ax.annotate(
+            f"{np.mean(ph['seconds']) / 60:.1f} min",
+            (max(n_pts.values()), y),
+            textcoords="offset points",
+            xytext=(3, -9),
+            fontsize=5.5,
+            color=BLUE,
+        )
+        ax.legend(fontsize=6.5)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("DNS training points (wall time per model annotated)")
     ax.set_ylabel("median angle error (deg)")
     ax.set_title("learning curves")
     ax.legend(fontsize=7)
     ax = axs[3]
-    for v, c in (("B", BLUE), ("LM", PURPLE), (best, ORANGE)):
+    for v, c in (("B", BLUE), ("LM", PURPLE), ("EQ", AQUA), (best, ORANGE)):
         rows = e2["cl_bins"].get(v)
         if not rows:
             continue
