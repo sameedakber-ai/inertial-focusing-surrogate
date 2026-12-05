@@ -136,3 +136,11 @@ def test_literature_marks_geometry():
     np.testing.assert_allclose(tri["segments"][0], [[0.0, -0.3], [0.0, -0.7]], atol=1e-12)
     semi = literature_marks("semicircle", {"height_fraction": [0.2]}, 1.0)
     np.testing.assert_allclose(semi["points"], [[0.0, -0.3]])
+
+
+def test_mirror_violations():
+    from ifs.experiments.e4_design import mirror_violations
+
+    sym = np.array([[1.0, 2.0], [-1.0, 2.0], [1.0, -2.0], [-1.0, -2.0]])
+    assert mirror_violations(sym, 0.1) == 0
+    assert mirror_violations(np.vstack([sym, [[3.0, 0.5]]]), 0.1) == 1

@@ -346,7 +346,7 @@ def fig_e2(e2: dict[str, Any], out: Path) -> list[Path]:
             f"{np.mean(ph['seconds']) / 60:.1f} min",
             (max(n_pts.values()), y),
             textcoords="offset points",
-            xytext=(3, -9),
+            xytext=(-38, 5),
             fontsize=5.5,
             color=BLUE,
         )
@@ -545,7 +545,10 @@ def fig_e3(e3: dict[str, Any], lit_points: dict[str, Any], out: Path) -> list[Pa
 def fig_e4(e4: dict[str, Any], out: Path) -> list[Path]:
     spaces = list(e4["spaces"])
     fig, axs = plt.subplots(
-        2, len(spaces), figsize=(3.6 * len(spaces), 6.4), gridspec_kw={"hspace": 0.4, "wspace": 0.3}
+        2,
+        len(spaces),
+        figsize=(4.2 * len(spaces), 6.6),
+        gridspec_kw={"hspace": 0.45, "wspace": 0.35},
     )
     axs = np.atleast_2d(axs)
     if axs.shape[0] != 2:
@@ -589,22 +592,22 @@ def fig_e4(e4: dict[str, Any], out: Path) -> list[Path]:
                         s=45,
                         color=col,
                         zorder=4,
-                        label=f"{'a = 0.10 H0' if label == 'small' else 'a = 0.20 H0'}",
+                        label=f"a = {e4['kappas'][label]:.2f} H0" if "kappas" in e4 else label,
                     )
             inf = r["best_info"]
-            flag = (
-                "OUTSIDE applicability domain"
-                if inf.get("flagged")
-                else "inside applicability domain"
-            )
+            flag = ", FLAGGED" if inf.get("flagged") else ""
             ax.set_title(
-                f"{sp}, {variant}: sep = {inf.get('sep_mean', 0):.2f} H0\n{flag}", fontsize=8
+                f"{sp}, {variant}{flag}\nseparation: mean field {inf.get('sep_mean', 0):.2f} H0,"
+                f" members {inf.get('sep_members_mean', 0):.2f} H0",
+                fontsize=7.5,
             )
             ax.set_aspect("equal")
             ax.grid(False)
             ax.autoscale_view()
-            if i == 0 and j == 0:
-                ax.legend(fontsize=6.5, loc="lower left")
+            ax.set_xlabel("x (um)", fontsize=7)
+    h, lab = axs[0, 0].get_legend_handles_labels()
+    if h:
+        fig.legend(h, lab, loc="upper center", ncol=len(h), fontsize=7.5, frameon=False)
     return save(
         fig,
         out,

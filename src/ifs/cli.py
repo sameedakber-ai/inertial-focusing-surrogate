@@ -116,6 +116,14 @@ def e4(config: Path | None = CONFIG) -> None:
     _timed("e4", lambda: e4_design.run(cfg))
 
 
+@app.command("e4-posthoc")
+def e4_posthoc(config: Path | None = CONFIG) -> None:
+    """Post hoc E4: re-score the evaluated designs by the members' own separations."""
+    from ifs.experiments import e4_design
+
+    e4_design.posthoc(_setup(config))
+
+
 @app.command()
 def report(config: Path | None = CONFIG) -> None:
     """Figures, results/summary.json, README and RESULTS_SUMMARY."""

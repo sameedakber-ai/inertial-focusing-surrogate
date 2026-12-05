@@ -1,0 +1,33 @@
+{%- set e4 = s.e4 -%}
+## E4: inverse design
+
+Objective: smallest distance between a stable focusing point of the small and
+of the large particles, in units of H0. Separation of the mean field: from
+the ensemble-mean lift field; of the members: mean over members of each
+member's own separation. Domain-of-applicability threshold (kNN distance):
+{{ e4.doa_threshold | f(3) }}. All designs are surrogate predictions.
+
+| space | run | evaluated | feasible | flagged | chosen design | mean-field separation | members' separation (sd) | objective value |
+|---|---|---|---|---|---|---|---|---|
+{% for sp, r in e4.spaces.items() %}
+{% for v in ["naive", "aware"] %}
+{% set x = r[v] %}{% set b = x.best_info %}
+| {{ sp }} | {{ v }} | {{ x.n_evaluated }} | {{ x.n_feasible }} | {{ x.n_flagged }} | {% for k, p in b.params.items() if not k.endswith("_um") %}{{ k }} {{ p | f }}{{ ", " if not loop.last else "" }}{% endfor %} | {{ b.sep_mean | f(3) }} | {{ b.sep_members_mean | f(3) }} ({{ b.sep_members_sd | f(3) }}) | {{ x.best_value | f(3) }} |
+{% endfor %}
+{% endfor %}
+
+{% if e4.posthoc is defined %}
+Post hoc: every evaluated design re-scored by the members' mean separation
+minus the penalty ({{ s.config.e4.penalty }}) times their spread.
+
+| space | designs | median abs gap, mean field against members | best design | members' separation | score |
+|---|---|---|---|---|---|
+{% for sp, r in e4.posthoc.spaces.items() %}
+{% set b = r.best_robust %}
+| {{ sp }} | {{ r.n_designs }} | {{ r.median_abs_gap_mean_field_vs_members | f(3) }} | {% for k, p in b.params.items() if not k.endswith("_um") %}{{ k }} {{ p | f }}{{ ", " if not loop.last else "" }}{% endfor %} | {{ b.sep_members_mean | f(3) }} | {{ b.robust | f(3) }} |
+{% endfor %}
+
+Rectangle, mean-field stable points without a mirror image: naive
+{{ e4.posthoc.spaces.rectangle.chosen.naive.unmatched_mirror_images.values() | sum }},
+aware {{ e4.posthoc.spaces.rectangle.chosen.aware.unmatched_mirror_images.values() | sum }}.
+{% endif %}

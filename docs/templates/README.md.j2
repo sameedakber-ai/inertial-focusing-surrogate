@@ -35,9 +35,11 @@ uncertainty-aware version changes.
 ![Inverse design, naive against uncertainty-aware](results/figures/fig6_e4_design.png)
 
 Optimal cross-sections for separating two particle sizes, found by Bayesian
-optimisation on the surrogate. Left: optimising the ensemble mean only.
-Right: penalising ensemble disagreement and rejecting designs outside the
-domain of applicability. Surrogate predictions, not DNS-verified.
+optimisation on the surrogate. Top row: optimising the separation of the
+ensemble-mean focusing points. Bottom row: penalising disagreement between
+members and rejecting designs outside the domain of applicability. Crosses:
+mean-field stable points; dots and ellipses: member points and their 90 %
+regions. Surrogate predictions, not DNS-verified.
 {% endif %}
 
 ### Gates
@@ -185,7 +187,43 @@ agree on one of them. Across particle size and Reynolds number in the square
 the predicted positions follow the trends of the DNS lift.
 
 {% if s.e4 is defined %}
-**Inverse design (E4).** {{ e4_text }}
+{%- set e4 = s.e4 -%}
+{%- set rn = e4.spaces.rectangle.naive.best_info -%}
+{%- set ph = e4.posthoc.spaces -%}
+{%- set mv = ph.rectangle.chosen.naive.unmatched_mirror_images -%}
+**Inverse design (E4).** Bayesian optimisation searched three design spaces
+(rectangle aspect ratio, trapezoid side angles, a six-point spline at fixed
+area) for the largest distance between the focusing positions of particles of
+diameter {{ s.config.e4.kappa_small }} H0 and {{ s.config.e4.kappa_large }} H0
+(H0 = {{ (s.config.e4.H0 * 1e6) | f(0) }} um, maximum velocity
+{{ s.config.e4.U_m | f(0) }} m/s). The naive optimiser, which uses the
+ensemble-mean lift field, chose a rectangle of aspect ratio
+{{ rn.params.AR | f(1) }} with a predicted separation of
+{{ rn.sep_mean | f(2) }} H0. That separation is an artefact of averaging: the
+individual members predict {{ rn.sep_members_mean | f(2) }} H0 on average, and
+{{ mv.small + mv.large }} of the mean-field focusing points have no mirror image
+although the channel is symmetric. The uncertainty-aware optimiser avoided
+this design ({{ e4.spaces.rectangle.aware.best_info.sep_mean | f(2) }} H0,
+{{ ph.rectangle.chosen.aware.unmatched_mirror_images.small + ph.rectangle.chosen.aware.unmatched_mirror_images.large }}
+asymmetric points), but only because it did not sample it: its pre-registered
+penalty is the spread of the members' separations, not the gap between the
+mean field and the members, and it would have scored the naive optimum at
+{{ (rn.sep_mean - s.config.e4.penalty * rn.sep_members_sd) | f(2) }} H0, far
+above the {{ e4.spaces.rectangle.aware.best_value | f(2) }} H0 of the design it
+chose. Across all evaluated designs the median gap between the mean-field
+and the members' separations is only
+{{ ph.rectangle.median_abs_gap_mean_field_vs_members | f(3) }} H0 for the
+rectangles: the naive optimiser sought out the rare design where averaging
+creates a separation. The applicability check flagged none of the
+{{ e4.spaces.values() | map(attribute="naive") | map(attribute="n_evaluated") | sum + e4.spaces.values() | map(attribute="aware") | map(attribute="n_evaluated") | sum }}
+design evaluations, in line with E1. Post hoc, scoring every evaluated design
+by the members' own mean separation minus their spread, the best designs
+reach {{ ph.rectangle.best_robust.robust | f(2) }} H0 (rectangle),
+{{ ph.trapezoid.best_robust.robust | f(2) }} H0 (trapezoid) and
+{{ ph.spline.best_robust.robust | f(2) }} H0 (spline): less than the diameter
+of the smaller particle. Within these design spaces, at one flow rate and
+without secondary flows, the surrogate finds no cross-section that separates
+the two sizes robustly. These are surrogate predictions, not verified designs.
 
 {% endif %}
 ## What was done

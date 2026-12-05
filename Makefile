@@ -28,6 +28,7 @@ e1: sync            ## deep ensembles, calibration, out-of-distribution test
 
 e2: sync            ## equivariance, extra features, log-magnitude loss, drift matrix
 	$(IFS) e2 $(ARGS)
+	$(IFS) e2-posthoc $(ARGS)   # post hoc: baseline with a longer training budget
 
 e3: sync            ## focusing positions with uncertainty
 	$(IFS) e3 $(ARGS)

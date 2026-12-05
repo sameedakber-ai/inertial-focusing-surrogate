@@ -184,6 +184,9 @@ def build_summary(cfg: Cfg) -> dict[str, Any]:
         }
     if e4:
         s["e4"] = _e4_brief(e4)
+        ph = RESULTS / "e4" / "posthoc.json"
+        if ph.exists():
+            s["e4"]["posthoc"] = read_json(ph)
     s["all_gates_passed"] = all(g["passed"] for g in G if g["passed"] is not None)
     return s
 
@@ -235,6 +238,7 @@ def make_figures(cfg: Cfg) -> list[Path]:
                 lit[n] = literature_marks(n, L, cfg.physics.H)
         paths += plotting.fig_e3(e3, lit, FIG)
     if e4:
+        e4["kappas"] = {"small": cfg.e4.kappa_small, "large": cfg.e4.kappa_large}
         paths += plotting.fig_e4(e4, FIG)
     return paths
 

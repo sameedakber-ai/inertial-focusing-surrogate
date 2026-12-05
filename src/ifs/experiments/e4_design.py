@@ -133,4 +133,78 @@ def run(cfg: Cfg) -> dict[str, Any]:
             res_space[variant]["maps"] = maps
         summ["spaces"][space] = res_space
     common.write_json(out / "summary.json", summ)
+    posthoc(cfg)
     return summ
+
+
+def mirror_violations(pts: np.ndarray, radius: float) -> int:
+    """Number of stable points (m) whose mirror image in x = 0 or in y = 0 has no
+    stable point within ``radius`` (a centred rectangle must give zero)."""
+    bad = 0
+    for p in pts:
+        for q in (np.array([-p[0], p[1]]), np.array([p[0], -p[1]])):
+            if np.min(np.linalg.norm(pts - q, axis=1)) > radius:
+                bad += 1
+                break
+    return bad
+
+
+def posthoc(cfg: Cfg) -> dict[str, Any]:
+    """Post hoc (added after the E4 results): re-score every evaluated design.
+
+    The pre-registered objectives use the separation of the mean-field focusing
+    points. In E4 these often differ from the separations the individual
+    members predict. Here each feasible design is scored by the members' own
+    mean separation minus the penalty times their spread. Uses stored results
+    only; nothing is re-evaluated.
+    """
+    e4 = common.read_json(common.out_dir("e4") / "summary.json")
+    pen = float(cfg.e4.penalty)
+    out: dict[str, Any] = {"label": "post hoc", "spaces": {}}
+    for sp, r in e4["spaces"].items():
+        rows = []
+        for variant in ("naive", "aware"):
+            for inf in r[variant]["info"]:
+                if not inf.get("feasible"):
+                    continue
+                rows.append(
+                    {
+                        "run": variant,
+                        "params": inf["params"],
+                        "sep_mean_field": inf["sep_mean"],
+                        "sep_members_mean": inf["sep_members_mean"],
+                        "sep_members_sd": inf["sep_members_sd"],
+                        "robust": inf["sep_members_mean"] - pen * inf["sep_members_sd"],
+                        "flagged": inf["flagged"],
+                    }
+                )
+        best = max(rows, key=lambda x: x["robust"])
+        chosen = {
+            v: {
+                "sep_mean_field": r[v]["best_info"]["sep_mean"],
+                "sep_members_mean": r[v]["best_info"]["sep_members_mean"],
+                "sep_members_sd": r[v]["best_info"]["sep_members_sd"],
+                "robust": r[v]["best_info"]["sep_members_mean"]
+                - pen * r[v]["best_info"]["sep_members_sd"],
+            }
+            for v in ("naive", "aware")
+        }
+        if sp == "rectangle":  # centred and mirror-symmetric in x and y
+            for v in ("naive", "aware"):
+                chosen[v]["unmatched_mirror_images"] = {
+                    lab: mirror_violations(
+                        np.asarray(m["stable_mean"]).reshape(-1, 2),
+                        float(cfg.e4.match_radius) * float(cfg.e4.H0),
+                    )
+                    for lab, m in r[v].get("maps", {}).items()
+                }
+        gap = np.array([x["sep_mean_field"] - x["sep_members_mean"] for x in rows])
+        out["spaces"][sp] = {
+            "n_designs": len(rows),
+            "best_robust": best,
+            "chosen": chosen,
+            "median_abs_gap_mean_field_vs_members": float(np.median(np.abs(gap))),
+            "n_flagged": int(sum(x["flagged"] for x in rows)),
+        }
+    common.write_json(common.out_dir("e4") / "posthoc.json", out)
+    return out

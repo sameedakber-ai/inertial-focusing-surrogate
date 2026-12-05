@@ -271,3 +271,17 @@ Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
   zero, but this was not tested.
 - **Drift interpretation.** The statement that a more accurate model exposes
   disagreement between geometries is an interpretation, not a tested result.
+
+## E4 outcome
+
+- **Ensemble used.** E3 and E4 use the E1 ensemble (baseline architecture), as
+  planned before E2. The equivariant model of E2 was not used for design;
+  the asymmetric focusing points found in E4 are one reason to do so next.
+- **Post hoc: re-scoring and symmetry check** (`ifs e4-posthoc`,
+  `results/e4/posthoc.json`). The pre-registered objectives use the
+  mean-field separation, which turned out to differ from the members' own
+  separations. Every evaluated design is re-scored by the members' mean
+  separation minus the penalty times their spread, and the chosen rectangles
+  are checked for mirror symmetry. No design was re-evaluated.
+- **The applicability check never fired** in E4. Its threshold was fixed on
+  validation data before E4 and was not changed.
