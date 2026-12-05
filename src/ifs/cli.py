@@ -68,6 +68,14 @@ def e1(config: Path | None = CONFIG, workers: int | None = WORKERS) -> None:
     _timed("e1", lambda: e1_uncertainty.run(cfg, workers or cfg.threads))
 
 
+@app.command("e1-posthoc")
+def e1_posthoc(config: Path | None = CONFIG) -> None:
+    """Post hoc E1 analysis from the saved test predictions (no training)."""
+    from ifs.experiments import e1_uncertainty
+
+    e1_uncertainty.posthoc(_setup(config))
+
+
 @app.command()
 def e2(config: Path | None = CONFIG, workers: int | None = WORKERS) -> None:
     """Targeted fixes and the drift matrix."""

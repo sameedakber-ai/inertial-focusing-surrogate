@@ -223,14 +223,23 @@ def fig_e1(e1: dict[str, Any], out: Path) -> list[Path]:
     ax.legend(fontsize=6.5)
     ax = axs[1]
     sel = e1["in_dist"]["all"]["selective"]
-    ax.plot(sel["fractions"], sel["angle50"], color=BLUE, label="median angle error (deg)")
-    ax2 = ax.twinx()
-    ax2.plot(sel["fractions"], sel["mag50"], color=ORANGE, label="median magnitude error (%)")
-    ax2.spines["right"].set_visible(True)
+    ax.plot(sel["fractions"], sel["angle50"], color=BLUE, marker="o", ms=3, label="ranked by sd")
+    ph = e1.get("posthoc")
+    if ph:
+        ax.plot(
+            ph["selective_fractions"],
+            ph["selective_angle50_by_urel"],
+            color=ORANGE,
+            ls="--",
+            marker="s",
+            ms=3,
+            label="ranked by sd / |C_L| (post hoc)",
+        )
+    ax.set_ylim(bottom=0)
     ax.set_xlabel("fraction of points kept (least uncertain first)")
-    ax.set_ylabel("median angle error (deg)", color=BLUE)
-    ax2.set_ylabel("median magnitude error (%)", color=ORANGE)
+    ax.set_ylabel("median angle error (deg)")
     ax.set_title("selective prediction")
+    ax.legend(fontsize=6.5)
     ax = axs[2]
     bins = e1["in_dist"]["all"]["bins"]
     mids = [np.sqrt(b["lo"] * b["hi"]) for b in bins]
@@ -248,12 +257,23 @@ def fig_e1(e1: dict[str, Any], out: Path) -> list[Path]:
     ax = axs[3]
     lg = e1["logo"]
     gs = ["R", "T", "S"]
-    ax.bar(range(3), [lg[g]["ratio"] for g in gs], color=[GEOM_COLOR[g] for g in gs])
+    ax.bar(
+        range(3),
+        [lg[g]["ratio"] for g in gs],
+        color=[GEOM_COLOR[g] for g in gs],
+        label="uncertainty ratio (gated)",
+    )
+    err_ratio = [
+        lg[g]["out"]["metrics"]["mag50"] / e1["in_dist"][g]["metrics"]["mag50"] for g in gs
+    ]
+    ax.plot(range(3), err_ratio, "D", color=INK, ms=5, label="magnitude-error ratio, unseen / seen")
     ax.axhline(e1["gate"]["threshold"], color=RED, ls="--", lw=1, label="gate")
-    ax.set_xticks(range(3), [f"held out\n{GEOM_LABEL[g]}" for g in gs])
-    ax.set_ylabel("median sd held-out / in-distribution")
-    ax.set_title("out-of-distribution uncertainty ratio")
-    ax.legend()
+    ax.axhline(1.0, color=MUTED, lw=0.6)
+    ax.set_xticks(range(3), [f"{g} held out" for g in gs], fontsize=7.5)
+    ax.set_ylim(0, 1.45 * max(max(err_ratio), *(lg[g]["ratio"] for g in gs)))
+    ax.set_ylabel("ratio")
+    ax.set_title("leave one geometry out")
+    ax.legend(fontsize=6.5, loc="upper left")
     return save(fig, out, "fig3_e1_uncertainty")
 
 

@@ -207,3 +207,25 @@ Numbers here are copied from `results/e0/summary.json`.
 The E1 to E4 targets, the E3 literature ranges and the E2 selection rule were
 frozen in commit `bd43085` (configs/default.yaml), before E1 to E4 were run.
 Any later change to these sections is listed here.
+
+## E1 outcome
+
+Numbers are in `results/e1/summary.json` and `docs/RESULTS_SUMMARY.md`.
+
+- **Out-of-distribution gate failed** (1 of 3 held-out geometries above the
+  ratio 1.5; only the triangle). Nothing was changed to move it.
+- **Training budget.** Every E1 member stopped at the 40-epoch cap set for
+  the augmented sets (DECISIONS, "Batch size for augmented sets"), so the
+  members are probably not fully converged. This is a cost limit of this
+  machine, not a choice made after seeing results.
+- **Post hoc: relative uncertainty.** The pre-registered selective curve
+  ranks points by the absolute predictive spread. That spread is smallest
+  where |C_L| is small, which is where the angle error is largest, so the
+  ranking is useless for the angle error. A post-hoc analysis
+  (`ifs e1-posthoc`, `results/e1/posthoc.json`) ranks by spread / |C_L,pred|
+  instead. It uses only the saved test predictions.
+- **Third-party data in outputs.** `results/e1/in_dist_test_predictions.npz`
+  holds the converted Su et al. lift values of the test points, so it is not
+  committed; `make e1` regenerates it. The E1 member checkpoints
+  (`results/models/e1_RTS/`, 1.8 MB) are committed so that E3, E4 and the
+  report can be rerun without retraining.

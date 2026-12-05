@@ -26,6 +26,11 @@ log = logging.getLogger(__name__)
 TEMPLATES = {"README.md": "README.md.j2", "docs/RESULTS_SUMMARY.md": "RESULTS_SUMMARY.md.j2"}
 NUM_RE = re.compile(r"(?<![\w.{])[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w}])")
 FIG = RESULTS / "figures"
+# numbers that are labels, not results: list markers, numbered headings, and
+# references such as "Figure 2", "Table S5", "E1", "Section 3"
+STRUCTURAL_RE = re.compile(
+    r"(?m)^\s*\d+\.\s|^#+\s*\d+\.?|\b(?:Figure|Fig\.|Table|Section|eqn)\s*S?\d+[a-z]?"
+)
 
 
 def _maybe(name: str) -> Any:
@@ -49,7 +54,11 @@ def _timings() -> dict[str, float]:
 
 def build_summary(cfg: Cfg) -> dict[str, Any]:
     e0, e1, e2, e3, e4 = (_maybe(n) for n in ("e0", "e1", "e2", "e3", "e4"))
-    s: dict[str, Any] = {"gates": [], "timings_min": {k: v / 60 for k, v in _timings().items()}}
+    s: dict[str, Any] = {
+        "gates": [],
+        "timings_min": {k: v / 60 for k, v in _timings().items()},
+        "config": cfg.to_dict(),
+    }
     G = s["gates"]
     if e0:
         sol = e0["solver"]
@@ -114,6 +123,9 @@ def build_summary(cfg: Cfg) -> dict[str, Any]:
             )
         )
         s["e1"] = {k: v for k, v in e1.items() if k != "members"}
+        ph = RESULTS / "e1" / "posthoc.json"
+        if ph.exists():
+            s["e1"]["posthoc"] = read_json(ph)
     if e2:
         s["e2"] = e2
     if e3:
@@ -163,6 +175,9 @@ def make_figures(cfg: Cfg) -> list[Path]:
     if e0:
         paths += plotting.fig_e0(e0, FIG) + plotting.fig_e0_table(e0, FIG)
     if e1:
+        ph = RESULTS / "e1" / "posthoc.json"
+        if ph.exists():
+            e1["posthoc"] = read_json(ph)
         paths += plotting.fig_e1(e1, FIG)
     if e2:
         paths += plotting.fig_e2(e2, FIG)
@@ -237,6 +252,7 @@ def check_docs() -> list[str]:
         stripped = re.sub(r"\]\([^)]*\)", "]", stripped)
         stripped = re.sub(r"`[^`]*`", " ", stripped)
         stripped = re.sub(r"<!--.*?-->", " ", stripped, flags=re.S)
+        stripped = STRUCTURAL_RE.sub(" ", stripped)
         for line in stripped.splitlines():
             for m in NUM_RE.finditer(line):
                 problems.append(

@@ -105,6 +105,34 @@ def analyse(preds: np.ndarray, Y: np.ndarray, cfg: Cfg) -> dict[str, Any]:
     }
 
 
+def posthoc(cfg: Cfg) -> dict[str, Any]:
+    """Post hoc (added after the E1 results): error against *relative* uncertainty.
+
+    The pre-registered selective curve for the angle error ranks points by the
+    absolute predictive spread, which is smallest where |C_L| is small and the
+    angle error is largest. Here points are ranked by u / |C_L,pred| instead.
+    Uses the saved in-distribution test predictions only; nothing is retrained.
+    """
+    d = np.load(common.out_dir("e1") / "in_dist_test_predictions.npz")
+    P = np.concatenate([d[f"pred_{g}"] for g in GEOMS], 1).astype(float)
+    Y = np.concatenate([d[f"y_{g}"] for g in GEOMS]).astype(float)
+    mean, sd = combine(P)
+    ok = np.linalg.norm(Y, axis=1) > 0
+    u_rel = np.hypot(sd[:, 0], sd[:, 1])[ok] / np.linalg.norm(mean[ok], axis=1)
+    ang = metrics.angle_error_deg(mean[ok], Y[ok])
+    mag = metrics.magnitude_error_pct(mean[ok], Y[ok])
+    fr = np.array(cfg.e1.selective_fractions)
+    out = {
+        "label": "post hoc",
+        "spearman_urel_angle": metrics.spearman(u_rel, ang),
+        "selective_fractions": fr.tolist(),
+        "selective_angle50_by_urel": metrics.selective_curve(u_rel, ang, fr).tolist(),
+        "selective_mag50_by_urel": metrics.selective_curve(u_rel, mag, fr).tolist(),
+    }
+    common.write_json(common.out_dir("e1") / "posthoc.json", out)
+    return out
+
+
 def run(cfg: Cfg, workers: int) -> dict[str, Any]:
     out = common.out_dir("e1")
     e = cfg.e1
@@ -187,4 +215,5 @@ def run(cfg: Cfg, workers: int) -> dict[str, Any]:
         "passed": n_pass >= e.ood_required,
     }
     common.write_json(out / "summary.json", summ)
+    posthoc(cfg)
     return summ
