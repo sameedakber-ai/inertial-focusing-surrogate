@@ -52,3 +52,152 @@ it, with the reason. Newest entries at the bottom of each section.
   `checkpoints/r0/scaler.yaml` to 3 to 4 significant figures (for example
   Re_p in [0.5672, 59.95] against [0.5673, 59.96]; w_x a / w minimum -1.1079
   in both).
+
+## Reproduction protocol (E0)
+
+- **Optimiser.** The paper text names Nesterov SGD; the released training code
+  and configurations use Adam (learning rate 1e-3, ReduceLROnPlateau). The
+  main runs follow the released code. Nesterov SGD (same learning rate,
+  momentum 0.9) is run on 3 seeds as a check.
+- **r0 early stopping.** The released r0 configuration uses the test file as
+  the validation set for early stopping and learning-rate decay. The "paper
+  protocol" does the same so the numbers are comparable; a "strict" variant
+  stops on 15 % of the training points and never sees the test set. Both are
+  reported. The gate is evaluated on the paper protocol.
+- **r0 split.** 5660 training and 2328 test points, as in the paper, after
+  removing the 80 channel-centre points (zero lift; the angle error is
+  undefined there). The released split files are not public, so the split is
+  random with a fixed seed.
+- **Generalisation table.** Their Table S5 augments and then splits rows
+  ("row" protocol), so rotated copies of a test point can be in training. We
+  follow it for the reproduction only. E1 to E4 split DNS points before
+  augmenting ("group" protocol). Only the qualitative trends of Table S5 are
+  gated; the numbers are compared in a table.
+- **Batch size for augmented sets.** 36-fold augmentation gives about 200 000
+  training rows. At batch 32 and 300 epochs this would take days on the shared
+  CPU (another long job used most cores throughout). Augmented runs use batch
+  256 (table) or 1024 (E1, E2) with fewer epochs and shorter patience
+  (`configs/default.yaml`). Validation loss had flattened by the last epochs
+  in the runs we inspected; the effect on accuracy is not measured.
+- **Duct-solver error definition.** The error of a derivative is scaled by the
+  largest exact value in its family (gradient or Hessian), not by the field
+  itself, because w_xy is identically zero in a circular pipe. Evaluation
+  points are at least 0.05 of the shortest side from the walls; the lift model
+  is never evaluated closer.
+- **Released checkpoints as a feature check.** The authors' released r0, r,
+  rt and rts checkpoints are evaluated on our recomputed features. This tests
+  the data pipeline independently of our training.
+
+## Experiment design choices (E1 to E4)
+
+- **Four held-out geometries become three.** Without the P dataset, the E1
+  out-of-distribution gate is "ratio > 1.5 for 3 of 3 held-out geometries"
+  (the brief: 3 of 4). This is stricter, not looser.
+- **Ensemble.** M = 10 members; each member gets a bootstrap resample of the
+  training DNS points (all 36 rotated copies of a resampled point included)
+  and its own seed. The heteroscedastic variant uses the same resamples.
+- **E2 best combination.** Chosen before seeing test data: the geometry-free
+  variant with the lowest mean of (angle50, mag50) on the {R, T, S}
+  validation set, each relative to the baseline. The wall-distance variant is
+  excluded from selection because it is not geometry-free; it is reported as
+  an ablation.
+- **E2 training.** Non-augmented variants (equivariant) use batch 64 and up to
+  300 epochs; augmented variants use the larger-batch settings above. The
+  learning curves report wall time and epochs so the cost comparison is
+  explicit.
+- **E3 Reynolds number and size.** Re = 100 (on the maximum velocity and
+  L = 50 um) and kappa = 0.2, the centre of the Su training range, for every
+  section. The equilateral triangle, circle and square are not in the
+  training data at all (the triangle and semicircle of the data are the Su
+  shapes); the square and rectangle are.
+- **E4.** The objective, design spaces, constraints and budgets are in
+  `configs/default.yaml`. The domain-of-applicability threshold is the 99th
+  percentile of validation kNN distances. All E4 designs are surrogate
+  predictions, not DNS-verified.
+
+## Literature targets for E3
+
+Found by a literature search on 2026-12-05; every DOI was resolved on Crossref,
+and numbers were taken from full texts where accessible. Conversions use our
+solver: mean / maximum velocity = 0.477 (square), 0.502 (2:1 rectangle),
+0.450 (equilateral triangle), 0.5 (circle); hydraulic diameter D_h = L for the
+square and circle, 4L/3 for the 2:1 rectangle, 2L/3 for the triangle.
+
+Range rule (fixed before E3 was run): the literature values at comparable size
+and Reynolds number, widened by 0.05 on each side.
+
+- **Square** (our Re 100 = Re_b 48 on the mean velocity; a/H = 0.2): 4 stable
+  positions at the face centres. Lashgari, Niazi Ardekani, Banerjee, Russom and
+  Brandt (2017), J. Fluid Mech. 819, 540, doi:10.1017/jfm.2017.189 (immersed
+  boundary DNS, a/H = 0.2): distance from the centre 0.287 H at Re_b = 50 and
+  0.300 H at Re_b = 100, that is 0.574 and 0.600 of the half-width. Di Carlo,
+  Edd, Humphry, Stone and Toner (2009), Phys. Rev. Lett. 102, 094503,
+  doi:10.1103/PhysRevLett.102.094503: about 0.6 for small particles. Range
+  [0.52, 0.65]. Di Carlo et al. (2007, PNAS 104, 18892) give "about 9 um from
+  the edge" without saying whether to the centre or the surface; not used.
+- **2:1 rectangle** (Re_b 50 on the short side; a/H = 0.2): Lashgari et al.
+  (2017), Re_b = 100: 2 stable positions at the long-wall centres (0.275 H from
+  the centre, 0.55 of the half-height) and 2 at the short-wall centres (0.82 of
+  the half-width). Christensen, Chu, Anderson and Roper (2022), J. Comput.
+  Phys. 471, 111622, doi:10.1016/j.jcp.2022.111622, also find the short-wall
+  positions stable at aspect ratio 2. Experiments (Liu, Hu, Jiang and Sun 2015,
+  Lab Chip 15, 1168; Zhou, Peng and Papautsky 2020, Microsyst. Nanoeng. 6, 105)
+  often see only the 2 long-wall streams at low Re and call the short-wall
+  positions metastable. The target is 4 (2 + 2), following the simulations
+  at the same a/H; this count is the least certain of the four. Ranges
+  [0.50, 0.60] and [0.77, 0.87].
+- **Equilateral triangle** (Re 30 on D_h and the mean velocity; a/D_h = 0.3):
+  Kim, Kommajosula, Choi, Lee, Jeon, Ganapathysubramanian and Lee (2020),
+  Biomicrofluidics 14, 024105, doi:10.1063/1.5133640 (experiment and
+  simulation, a/D_h = 0.27, Re 20 to 100): 3 positions near the centre of each
+  wall. Corner positions appear only for a/D_h = 0.43 at Re 20. No tabulated
+  location was found, so the location check is qualitative: each point within
+  15 deg of a centroid-to-wall-midpoint line, at 0.3 to 0.7 of the inradius
+  from the centroid (0.7 is the largest value at which a particle of this size
+  does not touch the wall).
+- **Circle** (Re 50 on the diameter and mean velocity; a/D = 0.2): one stable
+  ring. Segre and Silberberg (1961), Nature 189, 209, doi:10.1038/189209a0:
+  r/R about 0.6. Matas, Morris and Guazzelli (2004), J. Fluid Mech. 515, 171,
+  doi:10.1017/S0022112004000254: the ring moves outwards as Re increases, from
+  about 0.6 at low Re. Range [0.55, 0.65].
+- **Semicircle** (report only): Kim, Lee, Wu, Nam, Di Carlo and Lee (2016),
+  Lab Chip 16, 992, doi:10.1039/C5LC01100K: 2 positions on the symmetry line,
+  at about 0.2 and 0.7 of the channel height above the flat wall.
+- **Corrections to sources named in the brief.** Ciftlik, Ettori and Gijs
+  (2013) is in Small 9, 2764, not PNAS. Kim et al. (2016) studied 90 deg and
+  70.6 deg triangles, not an equilateral one.
+
+## E0 outcome and investigation
+
+Numbers here are copied from `results/e0/summary.json`.
+
+- **r0 gate failed** (paper protocol): median angle error 2.01 deg and
+  magnitude error 4.54 % (mean of 5 seeds) against the target bands
+  2.4 to 3.4 deg and 5.4 to 7.4 %. Our model is more accurate than the
+  paper's on these two metrics; its MSE (9.8e-7) is slightly higher than the
+  paper's 8.64e-7. The strict protocol gives 2.87 deg and 6.14 %.
+- **The features are not the cause.** The authors' released r0 checkpoint on
+  our 2328 test points gives MSE 8.70e-7, 3.06 deg and 5.75 %, close to their
+  reported 8.64e-7, 2.9 deg and 6.4 %.
+- **The released r0 training set differs from the stated one.** The
+  checkpoint records 525 optimiser steps per epoch at batch size 32, so each
+  epoch saw 16769 to 16800 rows, about three times the 5660 points stated in
+  the paper. The file (`r_train_no_rot.csv`) is not public, so we cannot
+  train on it.
+- **Post hoc: split sensitivity.** Retraining the paper protocol on four more
+  random splits (seed 0 each) gives median angle errors from 1.86 to 3.31 deg
+  and magnitude errors from 4.42 to 7.35 %. The paper's values lie inside this
+  range. A single random split moves the result by more than the gate
+  tolerance, so the gate band was too narrow for an unknown split.
+- **Table S5 trends: 3 of 4 passed; gate failed.** T3 ("S has the largest
+  median error in every row") is false on the paper's own Table S5 as well
+  (row R: magnitude error on T 21.2 % against 20.3 % on S). The definition
+  was wrong, not the reproduction; `table_trends_on_paper_table` in the
+  summary scores every trend on the paper's numbers. Our table matches the
+  paper's pattern in that cell.
+- **Nesterov SGD** at the released learning rate converges far more slowly
+  than Adam within 300 epochs (median angle error about 15 deg); the paper's
+  stated optimiser settings are incomplete. Reported, not pursued.
+- **Decision.** The gates stay failed in every report. Nothing was tuned to
+  move them. E1 to E4 proceed with the reimplementation as is, since the
+  released-checkpoint check shows the data and features are faithful.

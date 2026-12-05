@@ -52,6 +52,7 @@ e0:
   r0_n_test: 2328        # paper: 5660 training and 2328 test points (centre points removed)
   seeds: [0, 1, 2, 3, 4]
   n_sgd_seeds: 3
+  posthoc_split_seeds: [1, 2, 3, 4]   # post hoc (added after the E0 result): r0 split sensitivity
   table_subsets: [[R], [R, T], [R, T, S]]
   table_seeds: [0]
   table_training:        # the 36-fold augmented sets are large; see DECISIONS.md
@@ -85,6 +86,28 @@ e3:
   ring_min_fraction: 0.9
   dns_grid_n: 60
   dns_merge: 0.05       # merge DNS zeros closer than this (in L) that straddle a symmetry line
+  # Published focusing positions (frozen before E3; sources and Re conversions in
+  # docs/DECISIONS.md). Normalised coordinates as in e3_focusing._normalised.
+  # Range rule: the literature values at comparable a/L and Re, widened by 0.05.
+  literature:
+    square:              # Re 100 here = Re_b 48 (mean velocity); a/H = 0.2
+      n_stable: 4
+      groups: [{range: [0.52, 0.65], count: 4}]   # Lashgari 2017: 0.574 (Re_b 50), 0.600 (Re_b 100)
+    rect_AR2:            # Re_b 50 on the short side; a/H = 0.2
+      n_stable: 4
+      groups:            # Lashgari 2017 (Re_b 100): 0.55 long-wall, 0.82 short-wall
+        - {range: [0.50, 0.60], count: 2}
+        - {range: [0.77, 0.87], count: 2}
+    triangle:            # Re 30 on D_h and mean velocity; a/D_h = 0.3
+      n_stable: 3        # Kim 2020 (a/D_h 0.27, Re 20..100): 3 face positions
+      groups: [{range: [0.30, 0.70], count: 3}]   # qualitative only: "near the middle of each wall"
+      face_axis_tol_deg: 15.0
+    circle:              # Re 50 on diameter and mean velocity; a/D = 0.2
+      n_stable: 1        # one stable ring
+      groups: [{range: [0.55, 0.65], count: 1}]   # Segre and Silberberg 1961: r/R about 0.6
+    semicircle:          # report only; Kim 2016: 2 points on the symmetry line
+      n_stable: 2
+      height_fraction: [0.2, 0.7]                 # from the flat wall, over the channel height
 
 e4:
   spaces: [rectangle, trapezoid, spline]
