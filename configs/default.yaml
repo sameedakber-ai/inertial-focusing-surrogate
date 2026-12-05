@@ -43,3 +43,113 @@ training:                # released Ward-Bond code defaults (src/train.py, src/m
   nll_logvar_max: 5.0
   logmag_eps: 1.0e-6
   logmag_lambda: 1.0
+
+splits:
+  fractions: [0.70, 0.15, 0.15]
+
+e0:
+  split_seed: 0
+  r0_n_test: 2328        # paper: 5660 training and 2328 test points (centre points removed)
+  seeds: [0, 1, 2, 3, 4]
+  n_sgd_seeds: 3
+  table_subsets: [[R], [R, T], [R, T, S]]
+  table_seeds: [0]
+  table_training:        # the 36-fold augmented sets are large; see DECISIONS.md
+    batch_size: 256
+  paper_r0: {mse: 8.64e-7, angle50: 2.9, mag50: 6.4, r2x: 0.995, r2y: 0.995}
+  paper_table:           # Ward-Bond et al. Table S5 (median (90th percentile)), R/T/S columns
+    R:   {R: [4.6, 20.7, 8.7, 38.3],  T: [7.6, 51.0, 21.2, 106.0], S: [12.8, 47.1, 20.3, 65.6]}
+    RT:  {R: [4.7, 22.1, 9.5, 39.9],  T: [3.2, 13.5, 6.6, 24.8],   S: [12.3, 47.4, 19.0, 62.8]}
+    RTS: {R: [5.4, 22.3, 10.4, 51.5], T: [3.3, 14.4, 7.0, 27.4],   S: [9.7, 39.3, 16.2, 53.8]}
+    # order: angle50, angle90 (deg), mag50, mag90 (%)
+
+gates:
+  e0_angle_tol: 0.5      # deg, around the paper's 2.9
+  e0_mag_tol: 1.0        # percentage points, around the paper's 6.4
+  e0_solver_w: 0.005     # max relative velocity error after refinement
+  e0_solver_deriv: 0.02  # max relative derivative error after refinement
+
+e3:
+  cases: [square, rect_AR2, triangle, circle, semicircle, triangle_su]
+  gate_cases: [square, rect_AR2, triangle, circle]
+  Re: 100.0              # channel Reynolds number rho U_m L / mu (L = 50 um), inside 50..200
+  kappa: 0.2             # a / L, inside 0.1..0.3
+  sweep_kappa: [0.1, 0.15, 0.2, 0.25, 0.3]
+  sweep_Re: [50.0, 100.0, 150.0, 200.0]
+  flow_cells: 160
+  grid_n: 48             # candidate centres per bounding-box side
+  band: 0.5              # excluded wall band, in particle diameters
+  match_radius: 0.15     # member-to-mean matching radius, in L
+  ring_angles: 36
+  ring_points: 120
+  ring_min_fraction: 0.9
+  dns_grid_n: 60
+  dns_merge: 0.05       # merge DNS zeros closer than this (in L) that straddle a symmetry line
+
+e4:
+  spaces: [rectangle, trapezoid, spline]
+  H0: 5.0e-5             # reference length, m
+  U_m: 2.0               # maximum velocity, m/s (Re = rho U_m H0 / mu = 100)
+  kappa_small: 0.10      # particle diameters a / H0
+  kappa_large: 0.20
+  ar_min: 1.0
+  ar_max: 4.0
+  phi_max: 30.0          # trapezoid side-wall angle limit from vertical, deg
+  trap_bottom: 2.0       # trapezoid bottom width / H0
+  spline_k: 6
+  r_min: 0.6             # spline control radii (relative)
+  r_max: 1.4
+  spline_vertices: 512
+  area: 2.0              # spline cross-section area / H0^2 (same as a 2:1 rectangle of height H0)
+  min_feature: 0.5       # minimum wall-to-wall width / H0
+  min_curvature_radius: 0.1   # minimum radius of curvature of convex boundary parts / H0
+  flow_cells: 120
+  grid_n: 40
+  band: 0.5
+  match_radius: 0.15
+  penalty: 1.0           # uncertainty-aware objective: separation - penalty * sd(member separations)
+  max_frac_outside: 0.2  # reject if more candidate centres than this are outside the domain
+  infeasible_value: 0.0
+  doa_k: 5               # k-th nearest training neighbour
+  doa_quantile: 0.99     # threshold = this quantile of the validation distances
+  seed: 0
+  budget:                # [initial Sobol points, BO iterations]
+    rectangle: [4, 8]
+    trapezoid: [6, 14]
+    spline: [12, 28]
+
+e1:
+  split_seed: 0
+  seed0: 100
+  n_members: 10
+  n_members_hetero: 10
+  n_members_logo: 10
+  training:              # 36-fold augmented sets; larger batches to fit the CPU budget (DECISIONS.md)
+    batch_size: 1024
+    max_epochs: 40
+    patience: 8
+    lr_patience: 4
+  reliability_levels: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]
+  selective_fractions: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  cl_bins: [1.0e-6, 1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2, 1.0e-1, 1.0]
+  ood_ratio_threshold: 1.5    # brief: median uncertainty ratio above 1.5 ...
+  ood_required: 3             # ... for 3 of 4 held-out geometries; with 3 geometries: all 3
+
+e2:
+  split_seed: 0
+  seeds: [0, 1, 2]
+  training_aug:          # same as E1 (36-fold augmented)
+    batch_size: 1024
+    max_epochs: 40
+    patience: 8
+    lr_patience: 4
+  training_noaug:        # un-augmented sets (equivariant variants): 36 times fewer rows per epoch
+    batch_size: 64
+    max_epochs: 300
+    patience: 30
+    lr_patience: 10
+  lc_variants: [B, EQ]
+  lc_fractions: [0.05, 0.1, 0.25, 0.5, 1.0]
+  bin_variants: [B, LM, EQ, EQ_HYD_LM]
+  # best combination: lowest mean of (val angle50 / B val angle50, val mag50 / B val mag50)
+  # on the validation set of train {R,T,S}, among the geometry-free variants.

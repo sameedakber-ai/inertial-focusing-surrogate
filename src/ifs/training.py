@@ -23,6 +23,7 @@ from torch import nn
 
 from ifs.config import Cfg
 from ifs.models.equivariant import EquivariantLift
+from ifs.models.hetero import gaussian_nll
 from ifs.models.mlp import MLP
 
 
@@ -77,8 +78,8 @@ def loss_fn(name: str, out: torch.Tensor, y: torch.Tensor, cfg: Cfg) -> torch.Te
     if name == "mse":
         return ((out[:, :2] - y) ** 2).sum(1).mean()
     if name == "nll":
-        mu, lv = out[:, :2], out[:, 2:4].clamp(cfg.nll_logvar_min, cfg.nll_logvar_max)
-        return (0.5 * (lv + (y - mu) ** 2 / lv.exp())).sum(1).mean()
+        lv = out[:, 2:4].clamp(cfg.nll_logvar_min, cfg.nll_logvar_max)
+        return gaussian_nll(out[:, :2], lv, y)
     if name == "logmag":
         eps = cfg.logmag_eps
         pn = torch.sqrt((out[:, :2] ** 2).sum(1) + eps**2)

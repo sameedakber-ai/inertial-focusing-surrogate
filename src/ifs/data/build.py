@@ -31,7 +31,7 @@ def build(cfg: Cfg, raw_dir: Path) -> pd.DataFrame:
             sel = df["AR"] == AR
             d = df[sel].copy()
             poly = loader.cross_section(geom, ph.H, AR)
-            n_cells = int(round(cfg.flow.cells_per_H * max(1.0, AR) * (2 if geom == "S" else 1)))
+            n_cells = round(cfg.flow.cells_per_H * max(1.0, AR) * (2 if geom == "S" else 1))
             flow = duct_solver.solve(poly, n_cells)
             wmax = flow.max_scaled()[0]
             pts = d[["x", "y"]].to_numpy()
