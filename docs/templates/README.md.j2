@@ -29,6 +29,15 @@ when the model is extrapolating to a flow it has not seen. This project asks
 how far the published model can be trusted for that use, and what an
 uncertainty-aware version changes.
 
+**Notation.** a: particle diameter; w: undisturbed axial velocity at the
+particle centre; lift coefficient `C_L = F / (rho w^2 a^2)` for a lift force F;
+Re = rho U_m L / mu: channel Reynolds number on the maximum velocity U_m and
+the channel height L; a / L: blockage ratio; Re_p = rho w a / mu: particle
+Reynolds number on the local velocity; `D_h = 4 A / P`: hydraulic diameter of a
+section of area A and perimeter P; beta_h = a / D_h; Re_h = rho U_mean D_h /
+mu on the mean velocity. "r0" is the rectangular-channel split of Ward-Bond
+et al.; R, T and S are the rectangular, triangular and semicircular datasets.
+
 ## Headline figure
 
 {% if s.e4 is defined %}
@@ -116,8 +125,9 @@ hard to detect from the inputs alone.
 {%- set lcE = e2.learning_curves.EQ -%}
 {%- set dB = e2["drift_B"] -%}
 {%- set dE = e2["drift_" ~ e2.best] -%}
-**Fixes and data drift (E2).** Each fix was trained on every combination of
-training geometries with {{ s.config.e2.seeds | length }} seeds and tested on
+**Fixes and data drift (E2).** Each fix was trained on every set of two or
+three training geometries (the baseline and the chosen combination also on
+single geometries) with {{ s.config.e2.seeds | length }} seeds and tested on
 all three. The combination chosen on validation data is {{ e2.best }}
 (exact rotation and reflection equivariance plus the hydraulic features
 beta_h = a / D_h and Re_h). Trained on all three geometries, it lowers the
@@ -194,18 +204,20 @@ the predicted positions follow the trends of the DNS lift.
 **Inverse design (E4).** Bayesian optimisation searched three design spaces
 (rectangle aspect ratio, trapezoid side angles, a six-point spline at fixed
 area) for the largest distance between the focusing positions of particles of
-diameter {{ s.config.e4.kappa_small }} H0 and {{ s.config.e4.kappa_large }} H0
+diameter a = {{ s.config.e4.kappa_small }} H0 and {{ s.config.e4.kappa_large }} H0
 (H0 = {{ (s.config.e4.H0 * 1e6) | f(0) }} um, maximum velocity
 {{ s.config.e4.U_m | f(0) }} m/s). The naive optimiser, which uses the
 ensemble-mean lift field, chose a rectangle of aspect ratio
 {{ rn.params.AR | f(1) }} with a predicted separation of
-{{ rn.sep_mean | f(2) }} H0. That separation is an artefact of averaging: the
+{{ rn.sep_mean | f(2) }} H0. That separation is an artefact of averaging (it
+appears only in a narrow window of aspect ratio): the
 individual members predict {{ rn.sep_members_mean | f(2) }} H0 on average, and
 {{ mv.small + mv.large }} of the mean-field focusing points have no mirror image
 although the channel is symmetric. The uncertainty-aware optimiser avoided
 this design ({{ e4.spaces.rectangle.aware.best_info.sep_mean | f(2) }} H0,
 {{ ph.rectangle.chosen.aware.unmatched_mirror_images.small + ph.rectangle.chosen.aware.unmatched_mirror_images.large }}
-asymmetric points), but only because it did not sample it: its pre-registered
+asymmetric points), but only because it never evaluated the narrow window of
+aspect ratio where the averaged-field separation jumps: its pre-registered
 penalty is the spread of the members' separations, not the gap between the
 mean field and the members, and it would have scored the naive optimum at
 {{ (rn.sep_mean - s.config.e4.penalty * rn.sep_members_sd) | f(2) }} H0, far
@@ -220,10 +232,10 @@ design evaluations, in line with E1. Post hoc, scoring every evaluated design
 by the members' own mean separation minus their spread, the best designs
 reach {{ ph.rectangle.best_robust.robust | f(2) }} H0 (rectangle),
 {{ ph.trapezoid.best_robust.robust | f(2) }} H0 (trapezoid) and
-{{ ph.spline.best_robust.robust | f(2) }} H0 (spline): less than the diameter
+{{ ph.spline.best_robust.robust | f(2) }} H0 (spline){% if [ph.rectangle.best_robust.robust, ph.trapezoid.best_robust.robust, ph.spline.best_robust.robust] | max < s.config.e4.kappa_small %}: less than the diameter
 of the smaller particle. Within these design spaces, at one flow rate and
 without secondary flows, the surrogate finds no cross-section that separates
-the two sizes robustly. These are surrogate predictions, not verified designs.
+the two sizes robustly.{% else %}.{% endif %} These are surrogate predictions, not verified designs.
 
 {% endif %}
 ## What was done

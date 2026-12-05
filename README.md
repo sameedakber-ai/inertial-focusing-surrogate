@@ -24,6 +24,15 @@ when the model is extrapolating to a flow it has not seen. This project asks
 how far the published model can be trusted for that use, and what an
 uncertainty-aware version changes.
 
+**Notation.** a: particle diameter; w: undisturbed axial velocity at the
+particle centre; lift coefficient `C_L = F / (rho w^2 a^2)` for a lift force F;
+Re = rho U_m L / mu: channel Reynolds number on the maximum velocity U_m and
+the channel height L; a / L: blockage ratio; Re_p = rho w a / mu: particle
+Reynolds number on the local velocity; `D_h = 4 A / P`: hydraulic diameter of a
+section of area A and perimeter P; beta_h = a / D_h; Re_h = rho U_mean D_h /
+mu on the mean velocity. "r0" is the rectangular-channel split of Ward-Bond
+et al.; R, T and S are the rectangular, triangular and semicircular datasets.
+
 ## Headline figure
 
 ![Inverse design, naive against uncertainty-aware](results/figures/fig6_e4_design.png)
@@ -102,8 +111,9 @@ familiar to the model; for the triangle it is
 one case where uncertainty rose. Geometry-free inputs make an unseen geometry
 hard to detect from the inputs alone.
 
-**Fixes and data drift (E2).** Each fix was trained on every combination of
-training geometries with 3 seeds and tested on
+**Fixes and data drift (E2).** Each fix was trained on every set of two or
+three training geometries (the baseline and the chosen combination also on
+single geometries) with 3 seeds and tested on
 all three. The combination chosen on validation data is EQ_HYD
 (exact rotation and reflection equivariance plus the hydraulic features
 beta_h = a / D_h and Re_h). Trained on all three geometries, it lowers the
@@ -183,18 +193,20 @@ the predicted positions follow the trends of the DNS lift.
 **Inverse design (E4).** Bayesian optimisation searched three design spaces
 (rectangle aspect ratio, trapezoid side angles, a six-point spline at fixed
 area) for the largest distance between the focusing positions of particles of
-diameter 0.1 H0 and 0.2 H0
+diameter a = 0.1 H0 and 0.2 H0
 (H0 = 50 um, maximum velocity
 2 m/s). The naive optimiser, which uses the
 ensemble-mean lift field, chose a rectangle of aspect ratio
 3.6 with a predicted separation of
-0.56 H0. That separation is an artefact of averaging: the
+0.56 H0. That separation is an artefact of averaging (it
+appears only in a narrow window of aspect ratio): the
 individual members predict 0.05 H0 on average, and
 3 of the mean-field focusing points have no mirror image
 although the channel is symmetric. The uncertainty-aware optimiser avoided
 this design (0.03 H0,
 0
-asymmetric points), but only because it did not sample it: its pre-registered
+asymmetric points), but only because it never evaluated the narrow window of
+aspect ratio where the averaged-field separation jumps: its pre-registered
 penalty is the spread of the members' separations, not the gap between the
 mean field and the members, and it would have scored the naive optimum at
 0.54 H0, far
